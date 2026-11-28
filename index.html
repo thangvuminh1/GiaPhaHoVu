@@ -143,10 +143,59 @@ function node(id, seen, d) {
   const tg = kids.length && !anc ? `<button type="button" class="tg ${isC ? 'cl' : ''}" data-tg="${id}" aria-expanded="${!isC}" aria-label="${isC ? 'Mở' : 'Thu gọn'} nhánh">${isC ? '+' + countDesc(id) : '−'}</button>` : '';
   return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${sp.map(card).join('')}${tg}</div>${kids.length && !isC ? `<ul>${kids.map(k => node(k, seen, d + 1)).join('')}</ul>` : ''}</li>`;
 }
+// ---------- Kéo để di chuyển & thu phóng cây ----------
+let zoom = 1;
+const ZMIN = .3, ZMAX = 1.6;
+function setZoom(z, cx, cy) {   // cx, cy: điểm giữ cố định, tính từ góc khung cây (mặc định: tâm khung)
+  const box = $('v-tree'), tr = $('tree');
+  z = Math.min(ZMAX, Math.max(ZMIN, Math.round(z * 100) / 100));
+  if (z === zoom) return;
+  const r = box.getBoundingClientRect();
+  if (cx == null) { cx = r.width / 2; cy = r.height / 2; }
+  const px = (box.scrollLeft + cx - tr.offsetLeft) / zoom, py = (box.scrollTop + cy - tr.offsetTop) / zoom;
+  zoom = z; tr.style.zoom = z;
+  box.scrollLeft = px * z + tr.offsetLeft - cx; box.scrollTop = py * z + tr.offsetTop - cy;
+  if ($('tZ1')) $('tZ1').textContent = Math.round(z * 100) + '%';
+}
+{
+  const box = $('v-tree');
+  let drag = null, lastDrag = 0, pin = null;
+  // Chuột: nhấn giữ và kéo; kéo xong không bị tính là bấm vào thẻ
+  box.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('.tools')) return;
+    drag = { x: e.clientX, y: e.clientY, sl: box.scrollLeft, st: box.scrollTop, wy: window.scrollY, on: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on && Math.hypot(dx, dy) > 5) { drag.on = true; box.classList.add('drag'); }
+    if (drag.on) { box.scrollLeft = drag.sl - dx; box.scrollTop = drag.st - dy; window.scrollTo(window.scrollX, drag.wy - dy); }
+  });
+  const endDrag = () => { if (drag?.on) lastDrag = performance.now(); box.classList.remove('drag'); drag = null; };
+  window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
+  box.addEventListener('click', e => { if (performance.now() - lastDrag < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // Ctrl/⌘ + lăn chuột, hoặc chụm 2 ngón trên touchpad
+  box.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    setZoom(zoom * Math.exp(-e.deltaY * .002), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  // Điện thoại: 1 ngón cuộn như cũ, 2 ngón chụm để phóng to/thu nhỏ
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  box.addEventListener('touchstart', e => { if (e.touches.length === 2) pin = { d: dist(e.touches), z: zoom }; }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!pin || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect(), t = e.touches;
+    setZoom(pin.z * dist(t) / pin.d, (t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top);
+  }, { passive: false });
+  box.addEventListener('touchend', e => { if (e.touches.length < 2) pin = null; });
+}
 function renderTools() {
   $('treeTools').innerHTML = focusId && get(focusId)
-    ? `<span class="fnote">Nhánh của <b>${esc(get(focusId).full_name)}</b></span><button id="tAll" class="primary">Xem cả họ</button><button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button>`
-    : `<button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><span class="fnote">${S.M.length} thành viên</span>`;
+    ? `<span class="fnote">Nhánh của <b>${esc(get(focusId).full_name)}</b></span><button id="tAll" class="primary">Xem cả họ</button><button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><span class="zbox" style="display:inline-flex;gap:4px;align-items:center"><button id="tZo" class="zb" aria-label="Thu nhỏ">−</button><button id="tZ1" class="zb" aria-label="Về 100%">${Math.round(zoom * 100)}%</button><button id="tZi" class="zb" aria-label="Phóng to">+</button></span>`
+    : `<button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><span class="zbox" style="display:inline-flex;gap:4px;align-items:center"><button id="tZo" class="zb" aria-label="Thu nhỏ">−</button><button id="tZ1" class="zb" aria-label="Về 100%">${Math.round(zoom * 100)}%</button><button id="tZi" class="zb" aria-label="Phóng to">+</button></span><span class="fnote">${S.M.length} thành viên</span>`;
 }
 function renderTree() {
   const seen = new Set();
@@ -180,6 +229,9 @@ $('treeTools').onclick = e => {
   if (id === 'tOpen') { csOf().clear(); collapseDepth = null; renderTree(); }
   else if (id === 'tShut') { csOf().clear(); collapseDepth = 1; renderTree(); }
   else if (id === 'tAll') { focusId = null; renderTree(); }
+  else if (id === 'tZi') setZoom(zoom * 1.25);
+  else if (id === 'tZo') setZoom(zoom / 1.25);
+  else if (id === 'tZ1') setZoom(1);
 };
 
 // ---------- Thành viên, ngày giỗ ----------

@@ -98,6 +98,11 @@ h3.sec{font:600 15px 'Be Vietnam Pro',sans-serif;margin:18px 2px 10px}
 .p b{display:block;font:600 13px/1.3 'Be Vietnam Pro',sans-serif}
 .p small{color:var(--mute);font-size:11px}
 .p.dead::after{content:"†";position:absolute;top:6px;right:8px;width:20px;height:20px;border-radius:50%;background:var(--amber);color:#3a2600;font-weight:700;font-size:12px;line-height:20px}
+/* Kéo & thu phóng cây */
+.treebox{touch-action:pan-x pan-y;cursor:grab}
+.treebox.drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.treebox.drag .p{cursor:grabbing}
+.tools .zb{min-width:36px;padding:6px 10px;font-weight:600}
 #empty{text-align:center;color:var(--mute);padding:15vh 0 0}
 
 /* Thanh điều hướng dưới có lõm tròn */

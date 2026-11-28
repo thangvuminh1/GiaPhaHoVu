@@ -79,9 +79,14 @@ function useHere(input) {
   navigator.geolocation.getCurrentPosition(p => { input.value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; input.dispatchEvent(new Event('input')); },
     () => alert('Không lấy được vị trí. Hãy cho phép trang web truy cập vị trí.'), { enableHighAccuracy: true, timeout: 15000 });
 }
+// Ảnh tải lên có 2 bản: "<id>-<ts>.jpg" (600px) và "<id>-<ts>_t.jpg" (160px)
+const thumbOf = u => /\/avatars\/[^/?]+-\d+\.jpg(\?.*)?$/.test(u) ? u.replace(/\.jpg(\?.*)?$/, '_t.jpg') : null;
 function avatarHTML(m, size = 44) {
   const st = `width:${size}px;height:${size}px`;
-  if (m.avatar_url) return `<img class="ava" style="${st}" src="${esc(m.avatar_url)}" alt="" loading="lazy">`;
+  if (m.avatar_url) {
+    const t = size <= 80 ? thumbOf(m.avatar_url) : null;   // ảnh nhỏ → dùng bản thu nhỏ; ảnh cũ chưa có bản nhỏ thì tự quay về ảnh gốc
+    return `<img class="ava" style="${st}" src="${esc(t || m.avatar_url)}" ${t ? `data-full="${esc(m.avatar_url)}" onerror="this.onerror=null;this.src=this.dataset.full" ` : ''}alt="" loading="lazy" decoding="async">`;
+  }
   const ch = (m.full_name || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase();
   return `<div class="ava ph ${m.gender === 'female' ? 'f' : ''}" style="${st};font-size:${Math.round(size * .42)}px">${esc(ch)}</div>`;
 }
@@ -94,10 +99,11 @@ async function resizeImage(file, max = 600) {
   return new Promise(res => c.toBlob(res, 'image/jpeg', .85));
 }
 async function uploadAvatar(id, file) {
-  const blob = await resizeImage(file);
-  const path = `${id}-${Date.now()}.jpg`;
-  await run(sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: true }));
-  return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+  const [blob, thumb] = await Promise.all([resizeImage(file, 600), resizeImage(file, 160)]);
+  const base = `${id}-${Date.now()}`;
+  await run(sb.storage.from('avatars').upload(`${base}.jpg`, blob, { contentType: 'image/jpeg', upsert: true }));
+  await sb.storage.from('avatars').upload(`${base}_t.jpg`, thumb, { contentType: 'image/jpeg', upsert: true });   // lỗi bản nhỏ không chặn việc lưu, giao diện tự dùng ảnh gốc
+  return sb.storage.from('avatars').getPublicUrl(`${base}.jpg`).data.publicUrl;
 }
 
 // Đăng nhập + kiểm tra quyền. isPublic: ai cũng xem được, đăng nhập chỉ để chỉnh sửa.
