@@ -1,0 +1,160 @@
+const cfg = window.APP_CONFIG || {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes('YOUR-')) {
+  document.body.innerHTML = '<p style="padding:24px">Chưa kết nối Supabase. Mở <b>config.js</b> và điền SUPABASE_URL, SUPABASE_ANON_KEY.</p>';
+  throw new Error('Thiếu cấu hình Supabase');
+}
+const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+const S = { M: [], PC: [], MR: [], role: null, user: null };
+const canEdit = () => ['admin', 'editor'].includes(S.role);
+
+async function run(p) {
+  const { data, error } = await p;
+  if (error) { alert('Lỗi: ' + error.message); throw error; }
+  return data;
+}
+async function fetchAll(table) {
+  let out = [], from = 0;
+  for (;;) {
+    const d = await run(sb.from(table).select('*').range(from, from + 999));
+    out = out.concat(d);
+    if (d.length < 1000) return out;
+    from += 1000;
+  }
+}
+async function loadAll() {
+  [S.M, S.PC, S.MR] = await Promise.all([fetchAll('members'), fetchAll('parent_child'), fetchAll('marriages')]);
+}
+const get = id => S.M.find(m => m.id === id);
+const parentsOf = id => S.PC.filter(p => p.child_id === id).map(p => p.parent_id);
+const spousesOf = id => S.MR.filter(r => r.spouse1_id === id || r.spouse2_id === id).map(r => r.spouse1_id === id ? r.spouse2_id : r.spouse1_id);
+const marriedIn = m => !parentsOf(m.id).length && spousesOf(m.id).some(s => parentsOf(s).length);
+const byBirth = (a, b) => (a.birth_date || '9').localeCompare(b.birth_date || '9');
+function kidsOf(id) {
+  const ids = [id, ...spousesOf(id)];
+  const set = new Set(S.PC.filter(p => ids.includes(p.parent_id)).map(p => p.child_id));
+  return [...set].map(get).filter(Boolean).sort(byBirth).map(m => m.id);
+}
+
+const fmt = d => d ? d.split('-').reverse().join('/') : '';
+const yr4 = d => d ? d.slice(0, 4) : '?';
+// Đã mất = có ngày mất, hoặc có ngày giỗ âm lịch, hoặc được đánh dấu "đã mất" (chưa rõ ngày)
+const isDead = m => !!(m.death_date || m.death_lunar || m.deceased);
+const yrs = m => {
+  const p = parseLunar(m.death_lunar);
+  const dy = m.death_date ? yr4(m.death_date) : (p && p.y ? String(p.y) : null);
+  if (dy) return `${yr4(m.birth_date)} – ${dy}`;
+  if (isDead(m)) return m.birth_date ? `${yr4(m.birth_date)} – ?` : '';
+  return m.birth_date ? `s. ${yr4(m.birth_date)}` : '';
+};
+// Vị trí mộ: dán link Google Maps, tọa độ "21.03, 105.85" hoặc địa chỉ → link mở Google Maps
+function mapUrl(v) {
+  v = (v || '').trim(); if (!v) return null;
+  if (/^https?:\/\//i.test(v)) return v;
+  const c = /^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(v);
+  if (c) return `https://www.google.com/maps?q=${c[1]},${c[2]}`;
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
+}
+// Lấy tọa độ [lat, lng] từ ô vị trí mộ (tọa độ thuần hoặc link Google Maps dài). Link rút gọn / địa chỉ → null.
+function coordsOf(v) {
+  v = (v || '').trim(); if (!v) return null;
+  const N = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  const ok = r => { const a = +r[1], b = +r[2]; return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b] : null; };
+  let r;
+  if ((r = new RegExp(`^${N}\\s*[, ]\\s*${N}$`).exec(v))) return ok(r);
+  if ((r = new RegExp(`!3d${N}!4d${N}`).exec(v))) return ok(r);
+  if ((r = new RegExp(`@${N},${N}`).exec(v))) return ok(r);
+  if ((r = new RegExp(`[?&](?:q|ll|query|destination)=${N}(?:,|%2C)${N}`, 'i').exec(v))) return ok(r);
+  return null;
+}
+const graveLink = v => {
+  const u = mapUrl(v); if (!u) return '';
+  return `<a href="${esc(u)}" target="_blank" rel="noopener">Mở trên Google Maps</a>` + (coordsOf(v) ? '' : ' · <span class="mute">chưa có tọa độ nên chưa hiện trên bản đồ chung</span>');
+};
+// Điền tọa độ vị trí hiện tại (dùng khi đang đứng tại mộ)
+function useHere(input) {
+  if (!navigator.geolocation) return alert('Thiết bị không hỗ trợ định vị.');
+  navigator.geolocation.getCurrentPosition(p => { input.value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; input.dispatchEvent(new Event('input')); },
+    () => alert('Không lấy được vị trí. Hãy cho phép trang web truy cập vị trí.'), { enableHighAccuracy: true, timeout: 15000 });
+}
+function avatarHTML(m, size = 44) {
+  const st = `width:${size}px;height:${size}px`;
+  if (m.avatar_url) return `<img class="ava" style="${st}" src="${esc(m.avatar_url)}" alt="" loading="lazy">`;
+  const ch = (m.full_name || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase();
+  return `<div class="ava ph ${m.gender === 'female' ? 'f' : ''}" style="${st};font-size:${Math.round(size * .42)}px">${esc(ch)}</div>`;
+}
+async function resizeImage(file, max = 600) {
+  const bmp = await createImageBitmap(file);
+  const r = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * r); c.height = Math.round(bmp.height * r);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, 'image/jpeg', .85));
+}
+async function uploadAvatar(id, file) {
+  const blob = await resizeImage(file);
+  const path = `${id}-${Date.now()}.jpg`;
+  await run(sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: true }));
+  return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+}
+
+// Đăng nhập + kiểm tra quyền. isPublic: ai cũng xem được, đăng nhập chỉ để chỉnh sửa.
+function start(onReady, allowed, isPublic) {
+  const box = $('login'), modal = box.tagName === 'DIALOG';
+  box.innerHTML = `<h2>Đăng nhập</h2>
+    <label>Email<input id="em" type="email" autocomplete="username"></label>
+    <label>Mật khẩu<input id="pw" type="password" autocomplete="current-password"></label>
+    <div class="row"><button class="primary" id="doLogin">Đăng nhập</button><button id="doSignup">Tạo tài khoản</button>${modal ? '<button id="loginClose">Đóng</button>' : ''}</div>
+    <p id="loginMsg" class="mute"></p>`;
+  const msg = t => $('loginMsg').textContent = t;
+  $('doLogin').onclick = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: $('em').value, password: $('pw').value });
+    error ? msg('Sai email hoặc mật khẩu.') : enter();
+  };
+  $('doSignup').onclick = async () => {
+    const { data, error } = await sb.auth.signUp({ email: $('em').value, password: $('pw').value });
+    if (error) return msg(error.message);
+    data.session ? enter() : msg('Đã tạo tài khoản. Kiểm tra email để xác nhận rồi đăng nhập.');
+  };
+  if (modal) $('loginClose').onclick = () => box.close();
+  $('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  async function enter() {
+    const { data: { user } } = await sb.auth.getUser();
+    S.user = user;
+    const r = await sb.from('user_roles').select('role').eq('user_id', user.id).maybeSingle();
+    S.role = r.data?.role || 'viewer';
+    $('logout').hidden = false;
+    if ($('loginBtn')) $('loginBtn').hidden = true;
+    $('who').textContent = `${user.email} · ${{ admin: 'Quản trị', editor: 'Biên tập', viewer: 'Chỉ xem' }[S.role]}`;
+    if (allowed && !allowed.includes(S.role)) {
+      box.hidden = false;
+      box.innerHTML = '<h2>Không đủ quyền</h2><p class="mute">Trang này dành cho quản trị viên.</p><a class="btn" href="index.html">Về cây phả hệ</a>';
+      return;
+    }
+    modal ? box.close() : (box.hidden = true);
+    $('app').hidden = false;
+    await onReady();
+  }
+  if (isPublic) $('loginBtn').onclick = () => box.showModal();
+  sb.auth.getSession().then(async ({ data }) => {
+    if (data.session) return enter();
+    if (isPublic) { $('app').hidden = false; $('loginBtn').hidden = false; await onReady(); }
+    else box.hidden = false;
+  });
+}
+
+// Biểu tượng nét đôi (viền xanh, nền nhạt) theo phong cách giao diện
+const _IC = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  tree: '<circle cx="12" cy="5" r="2.6"/><circle cx="5" cy="19" r="2.6"/><circle cx="19" cy="19" r="2.6"/><path fill="none" d="M12 7.6V12M5 16.4V12h14v4.4"/>',
+  people: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/><circle cx="17.5" cy="9" r="2.5"/><path fill="none" d="M17 14c3 0 5 1.8 5 4.5V20h-3"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3.5"/><path fill="none" d="M3 10h18M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6" fill="currentColor"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path fill="none" d="M16.5 16.5L21 21"/>',
+  gear: '<circle cx="12" cy="12" r="3.6"/><path fill="none" d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4" fill="var(--card)"/>',
+  login: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path fill="none" d="M10 8l-4 4 4 4M6 12h10"/>'
+};
+const ic = (n, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="var(--tint)" stroke="var(--blue)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_IC[n]}</svg>`;

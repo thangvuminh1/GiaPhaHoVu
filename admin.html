@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quản trị gia phả</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<div class="hero slim">
+  <div class="hero-top"><h1>Quản trị gia phả</h1><span id="who"></span><a class="btn ghost" href="index.html">Xem cây</a><button id="logout" class="ghost" hidden>Đăng xuất</button></div>
+</div>
+<div id="login" hidden></div>
+<div id="app" class="wrap" hidden>
+  <div class="tabs" role="tablist">
+    <button data-tab="home" aria-selected="true">Tổng quan</button>
+    <button data-tab="members" aria-selected="false">Thành viên</button>
+    <button data-tab="users" aria-selected="false">Người dùng</button>
+    <button data-tab="log" aria-selected="false">Nhật ký</button>
+  </div>
+
+  <section id="t-home"></section>
+
+  <section id="t-members" hidden>
+    <div class="row" style="margin:0 0 12px"><input id="mq" type="search" placeholder="Tìm thành viên" style="max-width:280px"><button class="primary" id="addM">Thêm thành viên</button></div>
+    <div class="grid" id="grid"></div>
+    <p id="mcount" class="mute"></p>
+  </section>
+
+  <section id="t-users" hidden>
+    <p class="mute">Người đăng ký mới mặc định là “Chỉ xem”. Cấp quyền Biên tập để họ sửa cây.</p>
+    <div class="tbl"><table><thead><tr><th>Email</th><th>Quyền</th></tr></thead><tbody id="urows"></tbody></table></div>
+  </section>
+
+  <section id="t-log" hidden>
+    <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Người sửa</th><th>Thao tác</th><th>Thành viên</th></tr></thead><tbody id="lrows"></tbody></table></div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <form id="mf">
+    <h2 id="dtitle"></h2>
+    <div style="display:flex;justify-content:center"><label class="photo-pick"><span id="photoPrev"></span><span class="btn">Chọn ảnh chân dung</span><input type="file" id="photo" accept="image/*" hidden></label></div>
+    <label>Họ và tên<input name="full_name" required></label>
+    <label>Tên húy / tên tự<input name="alias_name"></label>
+    <div class="g2">
+      <label>Giới tính<select name="gender"><option value="male">Nam</option><option value="female">Nữ</option></select></label>
+      <label>Đời thứ<input name="generation" type="number" min="1"></label>
+      <label>Ngày sinh<input name="birth_date" type="date"><span class="hint" id="hb"></span></label>
+      <label>Ngày mất<input name="death_date" type="date"><span class="hint" id="hd"></span></label>
+    </div>
+    <div class="chips" id="chips"></div>
+    <label>Ngày mất/giỗ theo âm lịch (nếu không biết ngày mất dương lịch)<input name="death_lunar" placeholder="VD: 15/08 hoặc 15/08/1990"><span class="hint" id="hl"></span></label>
+    <label class="chk"><input type="checkbox" name="deceased"> Đã mất (chưa rõ ngày nào, để trống các ô trên)</label>
+    <label>Vị trí mộ phần (dán link Google Maps, tọa độ hoặc địa chỉ)<input name="grave_map" placeholder="VD: https://maps.app.goo.gl/… hoặc 21.0285, 105.8542"><span class="hint" id="hg"></span></label>
+    <button type="button" id="here">Lấy vị trí hiện tại của tôi làm vị trí mộ</button>
+    <label>Tiểu sử<textarea name="bio" rows="3"></textarea></label>
+    <div class="row"><button class="primary" type="submit">Lưu</button><button type="button" id="cancel">Hủy</button><button type="button" id="del" class="danger" style="margin-left:auto">Xóa</button></div>
+  </form>
+</dialog>
+
+<dialog id="pick">
+  <h2 id="ptitle"></h2>
+  <input id="pq" type="search" placeholder="Tìm tên">
+  <div class="grid pk-grid" id="pgrid"></div>
+  <div class="row" style="margin-top:0"><button id="pclear">Bỏ chọn</button><button id="pclose">Đóng</button></div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="lunar.js"></script>
+<script src="shared.js"></script>
+<script>
+let roles = [];
+const nameOf = id => get(id)?.full_name || '';
+
+document.querySelector('.tabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+  ['home', 'members', 'users', 'log'].forEach(t => $('t-' + t).hidden = t !== b.dataset.tab);
+  if (b.dataset.tab === 'users') loadUsers();
+  if (b.dataset.tab === 'log') loadLog();
+};
+
+// ----- Tổng quan -----
+function home() {
+  const up = S.M.map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date).slice(0, 12);
+  const maxGen = Math.max(0, ...S.M.map(m => m.generation || 0));
+  $('t-home').innerHTML = `<div class="stats">
+    <div class="stat"><b>${S.M.length}</b>thành viên</div><div class="stat"><b>${S.M.filter(m => !isDead(m)).length}</b>còn sống</div>
+    <div class="stat"><b>${maxGen}</b>đời</div><div class="stat"><b>${S.MR.length}</b>cặp vợ chồng</div></div>
+    <h2>Ngày giỗ sắp tới (tính theo âm lịch)</h2>
+    ${up.length ? `<div class="list">${up.map(({ m, g }) => `<div class="rc"><span class="datebox"><b>${p2(g.ld)}/${p2(g.lm)}</b><small>âm lịch</small></span>
+      <span class="t"><b>${esc(m.full_name)}</b><span class="g">${solarText(g.date)} dương lịch</span><small>${g.days === 0 ? 'Hôm nay' : 'Còn ' + g.days + ' ngày'}${g.years ? ' · giỗ lần thứ ' + g.years : ''}</small></span></div>`).join('')}</div>`
+      : '<p class="mute">Chưa có thành viên nào có ngày mất hoặc ngày giỗ âm lịch.</p>'}
+    <h2 style="margin-top:24px">Sao lưu và nhập dữ liệu</h2>
+    <div class="row"><button id="exp">Tải bản sao lưu (JSON)</button><label class="btn" style="margin:0;color:var(--ink)">Nhập từ JSON<input id="imp" type="file" accept=".json" hidden></label></div>
+    <p class="mute">Bản sao lưu gồm thành viên, quan hệ cha mẹ - con và vợ chồng. Nhập sẽ ghi đè các mục trùng mã.</p>`;
+  $('exp').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ members: S.M, parent_child: S.PC, marriages: S.MR }, null, 1)], { type: 'application/json' }));
+    a.download = `gia-pha-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  };
+  $('imp').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    let j; try { j = JSON.parse(await f.text()); } catch { return alert('File JSON không hợp lệ.'); }
+    if (!Array.isArray(j.members)) return alert('Thiếu danh sách members.');
+    if (!confirm(`Nhập ${j.members.length} thành viên?`)) return;
+    const chunk = async (t, rows, conflict) => { for (let i = 0; i < rows.length; i += 500) await run(sb.from(t).upsert(rows.slice(i, i + 500), { onConflict: conflict })); };
+    await chunk('members', j.members, 'id');
+    await chunk('parent_child', j.parent_child || [], 'parent_id,child_id');
+    await chunk('marriages', j.marriages || [], 'id');
+    await refresh(); alert('Đã nhập xong.');
+  };
+}
+
+// ----- Thành viên (dạng thẻ có ảnh) -----
+function members() {
+  const k = norm($('mq').value);
+  const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
+  $('grid').innerHTML = list.slice(0, 120).map(m => {
+    const sp = spousesOf(m.id).map(nameOf).join(', '), g = nextGio(m);
+    return `<div class="mc"><button class="mc-main" data-edit="${m.id}">${avatarHTML(m, 56)}<span><b>${esc(m.full_name)}</b>
+      <small class="mute">${m.generation ? 'Đời ' + m.generation : ''} ${yrs(m)}</small>${g ? `<small class="mute">Giỗ: ${p2(g.ld)}/${p2(g.lm)} âm lịch</small>` : ''}${m.grave_map ? '<small class="mute">Có vị trí mộ</small>' : ''}${sp ? `<small class="mute">Vợ/chồng: ${esc(sp)}</small>` : ''}</span></button>
+      <div class="mc-act"><button data-child="${m.id}">+ Con</button><button data-spouse="${m.id}">+ Vợ/chồng</button></div></div>`;
+  }).join('') || '<p class="mute">Chưa có thành viên. Bấm “Thêm thành viên”.</p>';
+  $('mcount').textContent = `Hiển thị ${Math.min(120, list.length)} / ${list.length} thành viên`;
+}
+$('mq').oninput = members;
+$('grid').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.edit) openForm(b.dataset.edit);
+  if (b.dataset.child) addChildOf(get(b.dataset.child));
+  if (b.dataset.spouse) addSpouseOf(get(b.dataset.spouse));
+};
+$('addM').onclick = () => openForm(null, {}, 'Thêm thành viên');
+function addChildOf(p) {
+  const sp = spousesOf(p.id)[0], male = p.gender === 'male';
+  openForm(null, { father: male ? p.id : sp, mother: male ? sp : p.id, generation: (p.generation || 0) + 1 }, `Thêm con của ${p.full_name}`);
+}
+function addSpouseOf(p) {
+  openForm(null, { spouse: p.id, gender: p.gender === 'male' ? 'female' : 'male', generation: p.generation }, `Thêm ${p.gender === 'male' ? 'vợ' : 'chồng'} của ${p.full_name}`);
+}
+
+let F = {}, picking = null;
+function openForm(id, preset = {}, title) {
+  const m = id ? get(id) : {}, f = $('mf');
+  const ps = id ? parentsOf(id) : [];
+  F = { id, file: null, avatar_url: m.avatar_url || null,
+    father: preset.father ?? ps.find(p => get(p)?.gender === 'male') ?? null,
+    mother: preset.mother ?? ps.find(p => get(p)?.gender === 'female') ?? null,
+    spouse: preset.spouse ?? (id ? spousesOf(id)[0] : null) ?? null };
+  $('dtitle').textContent = title || 'Sửa thành viên';
+  $('del').hidden = !id;
+  ['full_name', 'alias_name', 'gender', 'generation', 'birth_date', 'death_date', 'death_lunar', 'grave_map', 'bio'].forEach(k => f[k].value = m[k] ?? preset[k] ?? (k === 'gender' ? 'male' : ''));
+  f.deceased.checked = !!m.deceased;
+  $('photo').value = '';
+  lunarHints(); renderPhoto(); renderChips();
+  $('dlg').showModal();
+}
+function lunarHints() {
+  const f = $('mf'), t = i => { const l = lunarOf(i); return l ? `= ${l.text} (âm lịch)` : ''; };
+  $('hb').textContent = t(f.birth_date.value); $('hd').textContent = t(f.death_date.value);
+  $('hl').textContent = lunarHint(f.death_lunar.value); $('hg').innerHTML = graveLink(f.grave_map.value);
+}
+$('mf').birth_date.oninput = lunarHints; $('mf').death_date.oninput = lunarHints;
+$('mf').death_lunar.oninput = lunarHints; $('mf').grave_map.oninput = lunarHints;
+$('here').onclick = () => useHere($('mf').grave_map);
+function renderPhoto() {
+  const f = $('mf');
+  $('photoPrev').innerHTML = F.file
+    ? `<img class="ava" style="width:96px;height:96px" src="${URL.createObjectURL(F.file)}" alt="">`
+    : avatarHTML({ avatar_url: F.avatar_url, full_name: f.full_name.value, gender: f.gender.value }, 96);
+}
+$('photo').onchange = e => { F.file = e.target.files[0] || null; renderPhoto(); };
+$('mf').full_name.oninput = () => { if (!F.file && !F.avatar_url) renderPhoto(); };
+$('mf').gender.onchange = () => { if (!F.file && !F.avatar_url) renderPhoto(); };
+function renderChips() {
+  $('chips').innerHTML = [['father', 'Cha'], ['mother', 'Mẹ'], ['spouse', 'Vợ/chồng']].map(([k, l]) => {
+    const p = F[k] && get(F[k]);
+    return `<div><span class="lbl">${l}</span><button type="button" class="chip" data-pick="${k}">${p ? avatarHTML(p, 36) + `<span>${esc(p.full_name)}</span>` : '<span class="mute">Chọn…</span>'}</button></div>`;
+  }).join('');
+}
+$('chips').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) openPicker(b.dataset.pick); };
+$('cancel').onclick = () => $('dlg').close();
+
+// Chọn người liên quan: lưới có ảnh, tìm nhanh
+function openPicker(k) {
+  picking = k; $('pq').value = '';
+  $('ptitle').textContent = { father: 'Chọn cha', mother: 'Chọn mẹ', spouse: 'Chọn vợ/chồng' }[k];
+  renderPicker(); $('pick').showModal();
+}
+function renderPicker() {
+  const q = norm($('pq').value), g = { father: 'male', mother: 'female' }[picking];
+  const list = S.M.filter(m => m.id !== F.id && (!g || m.gender === g) && (!q || norm(m.full_name).includes(q))).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')).slice(0, 60);
+  $('pgrid').innerHTML = list.map(m => `<button type="button" class="mc-main mc" data-id="${m.id}">${avatarHTML(m, 44)}<span><b>${esc(m.full_name)}</b><small class="mute">${m.generation ? 'Đời ' + m.generation + ' ' : ''}${yrs(m)}</small></span></button>`).join('') || '<p class="mute">Không có ai phù hợp.</p>';
+}
+$('pq').oninput = renderPicker;
+$('pgrid').onclick = e => {
+  const b = e.target.closest('[data-id]'); if (!b) return;
+  F[picking] = b.dataset.id;
+  const p = get(b.dataset.id), g = $('mf').generation;
+  if (!g.value && p.generation) g.value = picking === 'spouse' ? p.generation : p.generation + 1;
+  $('pick').close(); renderChips();
+};
+$('pclear').onclick = () => { F[picking] = null; $('pick').close(); renderChips(); };
+$('pclose').onclick = () => $('pick').close();
+
+$('mf').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector('[type=submit]');
+  const lu = f.death_lunar.value.trim(), lp = lu ? parseLunar(lu) : null;
+  if (lu && !lp) return alert('Ngày âm lịch chưa đúng. Nhập dạng 15/08 hoặc 15/08/1990.');
+  btn.disabled = true;
+  try {
+    const o = { full_name: f.full_name.value.trim(), alias_name: f.alias_name.value || null, gender: f.gender.value, generation: +f.generation.value || null,
+      birth_date: f.birth_date.value || null, death_date: f.death_date.value || null, death_lunar: lp ? lunarStr(lp) : null, deceased: f.deceased.checked, grave_map: f.grave_map.value.trim() || null, bio: f.bio.value || null };
+    const cur = F.id ? spousesOf(F.id) : [];
+    let id = F.id;
+    if (id) await run(sb.from('members').update(o).eq('id', id));
+    else id = (await run(sb.from('members').insert(o).select().single())).id;
+    if (F.file) await run(sb.from('members').update({ avatar_url: await uploadAvatar(id, F.file) }).eq('id', id));
+    await run(sb.from('parent_child').delete().eq('child_id', id));
+    const ps = [F.father, F.mother].filter(Boolean).map(p => ({ parent_id: p, child_id: id }));
+    if (ps.length) await run(sb.from('parent_child').insert(ps));
+    if (cur[0] && cur[0] !== F.spouse) await run(sb.from('marriages').delete().or(`and(spouse1_id.eq.${id},spouse2_id.eq.${cur[0]}),and(spouse1_id.eq.${cur[0]},spouse2_id.eq.${id})`));
+    if (F.spouse && !cur.includes(F.spouse)) await run(sb.from('marriages').insert({ spouse1_id: id, spouse2_id: F.spouse }));
+    $('dlg').close(); await refresh();
+  } finally { btn.disabled = false; }
+};
+$('del').onclick = async () => {
+  if (!confirm('Xóa thành viên này? Các quan hệ liên quan cũng bị xóa.')) return;
+  await run(sb.from('members').delete().eq('id', F.id)); $('dlg').close(); await refresh();
+};
+
+// ----- Người dùng, nhật ký -----
+async function loadUsers() {
+  roles = await run(sb.from('user_roles').select('*').order('email'));
+  $('urows').innerHTML = roles.map(r => `<tr><td>${esc(r.email)}</td><td><select data-uid="${r.user_id}" ${r.user_id === S.user.id ? 'disabled title="Không tự đổi quyền của mình"' : ''}>
+    ${[['viewer', 'Chỉ xem'], ['editor', 'Biên tập'], ['admin', 'Quản trị']].map(([v, l]) => `<option value="${v}" ${r.role === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('');
+}
+$('urows').onchange = async e => {
+  const s = e.target.closest('select'); if (!s) return;
+  await run(sb.from('user_roles').update({ role: s.value }).eq('user_id', s.dataset.uid));
+};
+async function loadLog() {
+  if (!roles.length) roles = await run(sb.from('user_roles').select('*'));
+  const rows = await run(sb.from('audit_log').select('*').order('at', { ascending: false }).limit(100));
+  const em = Object.fromEntries(roles.map(r => [r.user_id, r.email]));
+  const op = { INSERT: 'Thêm', UPDATE: 'Sửa', DELETE: 'Xóa' };
+  $('lrows').innerHTML = rows.map(r => `<tr><td>${new Date(r.at).toLocaleString('vi-VN')}</td><td>${esc(em[r.actor] || '')}</td><td>${op[r.op] || r.op}</td><td>${esc(r.data?.full_name)}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">Chưa có thay đổi nào.</td></tr>';
+}
+
+async function refresh() { await loadAll(); home(); members(); }
+start(refresh, ['admin']);
+</script>
+</body>
+</html>
