@@ -35,11 +35,7 @@
     <div class="tiles" id="tiles"></div>
     <div id="nextGio"></div>
   </section>
-<<<<<<< HEAD
   <div id="v-tree" class="treebox" hidden><div class="tools" id="treeTools"></div><ul class="tree" id="tree"></ul><div id="empty" hidden>Chưa có thành viên nào.</div></div>
-=======
-  <div id="v-tree" class="treebox" hidden><ul class="tree" id="tree"></ul><div id="empty" hidden>Chưa có thành viên nào.</div></div>
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
   <section id="v-people" class="sheet" hidden>
     <div class="search"><span id="sIc"></span><input id="q" type="search" placeholder="Tìm tên, không cần dấu"></div>
     <div class="list" id="plist"></div>
@@ -115,7 +111,6 @@ function card(m) {
   return `<div class="p ${m.gender === 'female' ? 'f' : ''} ${isDead(m) ? 'dead' : ''} ${selected === m.id ? 'sel' : ''}" data-id="${m.id}" tabindex="0" role="button">
     ${avatarHTML(m, 52)}<b>${esc(m.full_name)}</b><small>${m.generation ? `Đời ${m.generation}` : ''}${yrs(m) ? ` · ${yrs(m)}` : ''}</small></div>`;
 }
-<<<<<<< HEAD
 // Trạng thái cây: nhánh thu gọn, chế độ xem nhánh một người
 let collapsed = new Set(), collapsedF = new Set(), collapseDepth = null, treeInit = false, focusId = null, F = null;
 const csOf = () => focusId ? collapsedF : collapsed;
@@ -195,28 +190,6 @@ function renderPeople() {
   $('plist').innerHTML = (list.slice(0, plimit).map(m => `<button class="rc" data-id="${m.id}">${avatarHTML(m, 48)}<span class="t"><b>${esc(m.full_name)}</b>
     <span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span>${isDead(m) ? '<span class="badge">†</span>' : ''}</button>`).join('')
     || '<p class="mute">Không tìm thấy.</p>') + (list.length > plimit ? `<button id="more" class="btn">Xem thêm (còn ${list.length - plimit} người)</button>` : '');
-=======
-function node(id, seen) {
-  const m = get(id); seen.add(id);
-  const sp = spousesOf(id).map(get).filter(Boolean); sp.forEach(s => seen.add(s.id));
-  const kids = kidsOf(id).filter(k => !seen.has(k));
-  return `<li><div class="unit">${card(m)}${sp.map(card).join('')}</div>${kids.length ? `<ul>${kids.map(k => node(k, seen)).join('')}</ul>` : ''}</li>`;
-}
-function renderTree() {
-  const seen = new Set();
-  const roots = S.M.filter(m => !parentsOf(m.id).length && !marriedIn(m)).sort(byBirth);
-  $('tree').innerHTML = roots.map(r => seen.has(r.id) ? '' : node(r.id, seen)).join('');
-  $('empty').hidden = S.M.length > 0;
-}
-
-// ---------- Thành viên, ngày giỗ ----------
-function renderPeople() {
-  const k = norm($('q').value);
-  const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
-  $('plist').innerHTML = list.slice(0, 100).map(m => `<button class="rc" data-id="${m.id}">${avatarHTML(m, 48)}<span class="t"><b>${esc(m.full_name)}</b>
-    <span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span>${isDead(m) ? '<span class="badge">†</span>' : ''}</button>`).join('')
-    || '<p class="mute">Không tìm thấy.</p>';
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 }
 function renderGio() {
   const rows = S.M.map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
@@ -225,16 +198,10 @@ function renderGio() {
     <small>${g.days === 0 ? 'Hôm nay' : 'Còn ' + g.days + ' ngày'}${g.years ? ' · giỗ lần thứ ' + g.years : ''}</small></span></button>`).join('')
     || '<p class="mute">Chưa có ai có ngày mất hoặc ngày giỗ âm lịch.</p>';
 }
-<<<<<<< HEAD
 const openFrom = e => { const b = e.target.closest('[data-id]'); if (b) { selected = b.dataset.id; panel(); markSel(); } };
 $('plist').onclick = e => { if (e.target.closest('#more')) { plimit += 100; renderPeople(); } else openFrom(e); };
 $('glist').onclick = openFrom;
 $('q').oninput = () => { plimit = 100; renderPeople(); };
-=======
-const openFrom = e => { const b = e.target.closest('[data-id]'); if (b) { selected = b.dataset.id; panel(); renderTree(); } };
-$('plist').onclick = openFrom; $('glist').onclick = openFrom;
-$('q').oninput = renderPeople;
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 
 // ---------- Hồ sơ / chỉnh sửa (bảng trượt từ dưới) ----------
 function profile(m) {
@@ -250,11 +217,7 @@ function profile(m) {
       : m.deceased ? line('Mất', 'chưa rõ ngày') : ''}
     ${g ? line('Ngày giỗ', `<b>${p2(g.ld)}/${p2(g.lm)} âm lịch</b> · sắp tới ${solarText(g.date)} dương lịch`) : ''}
     ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}</div>
-<<<<<<< HEAD
     <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_close">Đóng</button></div>`;
-=======
-    <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_close">Đóng</button></div>`;
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 }
 function panel() {
   const dlg = $('side'), body = $('sideBody'), m = selected && get(selected);
@@ -275,11 +238,7 @@ function panel() {
     <button type="button" id="b_here">Lấy vị trí hiện tại của tôi làm vị trí mộ</button>
     <label>Tiểu sử<textarea id="f_bio" rows="4">${esc(m.bio)}</textarea></label>
     <label>Ảnh chân dung<input id="f_photo" type="file" accept="image/*"></label>
-<<<<<<< HEAD
     <div class="row"><button class="primary" id="b_save">Lưu</button><button id="b_child">Thêm con</button><button id="b_spouse">Thêm vợ/chồng</button><button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_del" class="danger">Xóa</button></div>`;
-=======
-    <div class="row"><button class="primary" id="b_save">Lưu</button><button id="b_child">Thêm con</button><button id="b_spouse">Thêm vợ/chồng</button><button id="b_view">Xem trên cây</button><button id="b_del" class="danger">Xóa</button></div>`;
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
     const hint = (i, o) => { const l = lunarOf($(i).value); $(o).textContent = l ? `= ${l.text} (âm lịch)` : ''; };
     $('f_birth').oninput = () => hint('f_birth', 'h_birth'); $('f_death').oninput = () => hint('f_death', 'h_death');
     hint('f_birth', 'h_birth'); hint('f_death', 'h_death');
@@ -288,21 +247,13 @@ function panel() {
     $('b_here').onclick = () => useHere($('f_grave'));
     wireEditor(m);
   }
-<<<<<<< HEAD
   $('b_view').onclick = () => { const id = m.id; dlg.close(); reveal(id); go('tree'); showCard(id); };
   $('b_branch').onclick = () => { const id = m.id; dlg.close(); focusOn(id); };
-=======
-  $('b_view').onclick = () => { dlg.close(); go('tree'); setTimeout(() => document.querySelector(`.p[data-id="${m.id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), 50); };
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
   if ($('b_close')) $('b_close').onclick = () => dlg.close();
   if (!dlg.open) dlg.showModal();
 }
 $('side').addEventListener('click', e => { if (e.target === $('side')) $('side').close(); });
-<<<<<<< HEAD
 $('side').addEventListener('close', () => { selected = null; markSel(); });
-=======
-$('side').addEventListener('close', () => { selected = null; renderTree(); });
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 
 function wireEditor(m) {
   $('b_save').onclick = async () => {
@@ -317,11 +268,7 @@ function wireEditor(m) {
   };
   $('b_child').onclick = async () => {
     const name = prompt('Họ tên người con:'); if (!name) return;
-<<<<<<< HEAD
     const sp = spousesOf(m.id)[0]; collapsed.delete(m.id); collapsedF.delete(m.id);
-=======
-    const sp = spousesOf(m.id)[0];
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
     const c = await run(sb.from('members').insert({ full_name: name, gender: 'male', generation: (m.generation || 0) + 1 }).select().single());
     await run(sb.from('parent_child').insert([{ parent_id: m.id, child_id: c.id }, ...(sp ? [{ parent_id: sp, child_id: c.id }] : [])]));
     selected = c.id; await refresh();
@@ -339,11 +286,7 @@ function wireEditor(m) {
 }
 // ---------- Bản đồ mộ phần (Leaflet + OpenStreetMap) ----------
 let map, mapLayer; const markers = {};
-<<<<<<< HEAD
 function openMember(id) { selected = id; panel(); markSel(); }
-=======
-function openMember(id) { selected = id; panel(); renderTree(); }
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 function renderMap() {
   if (typeof L === 'undefined') { $('mapNote').textContent = 'Không tải được thư viện bản đồ. Kiểm tra kết nối mạng.'; return; }
   if (!map) {
@@ -377,11 +320,7 @@ $('mlist').onclick = e => {
 };
 function renderAll() { home(); renderTree(); renderPeople(); renderGio(); if (view === 'map') renderMap(); if ($('side').open) panel(); }
 async function refresh() { await loadAll(); renderAll(); }
-<<<<<<< HEAD
 const pickTree = e => { const c = e.target.closest('.p'); if (c) { selected = c.dataset.id; panel(); markSel(); } };
-=======
-const pickTree = e => { const c = e.target.closest('.p'); if (c) { selected = c.dataset.id; panel(); renderTree(); } };
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 $('tree').addEventListener('click', pickTree);
 $('tree').addEventListener('keydown', e => { if (e.key === 'Enter') pickTree(e); });
 $('addRoot').onclick = async () => {

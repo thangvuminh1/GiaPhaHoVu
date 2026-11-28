@@ -116,33 +116,20 @@ function home() {
 }
 
 // ----- Thành viên (dạng thẻ có ảnh) -----
-<<<<<<< HEAD
 let mlimit = 120;
 function members() {
   const k = norm($('mq').value);
   const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
   $('grid').innerHTML = list.slice(0, mlimit).map(m => {
-=======
-function members() {
-  const k = norm($('mq').value);
-  const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
-  $('grid').innerHTML = list.slice(0, 120).map(m => {
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
     const sp = spousesOf(m.id).map(nameOf).join(', '), g = nextGio(m);
     return `<div class="mc"><button class="mc-main" data-edit="${m.id}">${avatarHTML(m, 56)}<span><b>${esc(m.full_name)}</b>
       <small class="mute">${m.generation ? 'Đời ' + m.generation : ''} ${yrs(m)}</small>${g ? `<small class="mute">Giỗ: ${p2(g.ld)}/${p2(g.lm)} âm lịch</small>` : ''}${m.grave_map ? '<small class="mute">Có vị trí mộ</small>' : ''}${sp ? `<small class="mute">Vợ/chồng: ${esc(sp)}</small>` : ''}</span></button>
       <div class="mc-act"><button data-child="${m.id}">+ Con</button><button data-spouse="${m.id}">+ Vợ/chồng</button></div></div>`;
   }).join('') || '<p class="mute">Chưa có thành viên. Bấm “Thêm thành viên”.</p>';
-<<<<<<< HEAD
   $('mcount').innerHTML = `Hiển thị ${Math.min(mlimit, list.length)} / ${list.length} thành viên` + (list.length > mlimit ? ' <button id="mmore">Xem thêm</button>' : '');
   if ($('mmore')) $('mmore').onclick = () => { mlimit += 120; members(); };
 }
 $('mq').oninput = () => { mlimit = 120; members(); };
-=======
-  $('mcount').textContent = `Hiển thị ${Math.min(120, list.length)} / ${list.length} thành viên`;
-}
-$('mq').oninput = members;
->>>>>>> 41b475b775e28fe4e29bdd2215e9a0c125b86e42
 $('grid').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.edit) openForm(b.dataset.edit);
