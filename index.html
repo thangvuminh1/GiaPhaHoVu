@@ -158,16 +158,15 @@ function node(id, seen, d) {
   const tg = kids.length && !anc ? `<button type="button" class="tg ${isC ? 'cl' : ''}" data-tg="${id}" aria-expanded="${!isC}" aria-label="${isC ? 'Mở' : 'Thu gọn'} nhánh">${isC ? '+' + countDesc(id) : '−'}</button>` : '';
   if (sp.length < 2)   // 0 hoặc 1 vợ/chồng: hiển thị cạnh nhau như cũ
     return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${sp.map(card).join('')}${tg}</div>${kids.length && !isC ? `<ul>${kids.map(k => node(k, seen, d + 1)).join('')}</ul>` : ''}</li>`;
-  // Nhiều vợ/chồng: mỗi người là một nhánh riêng, con cái nối xuống đúng người sinh ra
+  // Nhiều vợ/chồng: chồng và các vợ cùng một hàng (cùng đời), con nối xuống đúng người mẹ
   const female = m.gender === 'female', lab = female ? 'Chồng' : 'Vợ', ok = new Set(kids);
-  let { groups, none } = spouseGroups(id);
-  groups.forEach(g => g.kids = g.kids.filter(k => ok.has(k)));
-  none = none.filter(k => ok.has(k));
-  if (anc) groups = groups.filter(g => g.kids.length);
-  const kidsUl = ks => ks.length ? `<ul>${ks.map(k => node(k, seen, d + 1)).join('')}</ul>` : '';
-  const branches = groups.map((g, i) => `<li><div class="unit">${card(g.s)}<span class="ord">${lab} ${i + 1}</span></div>${kidsUl(g.kids)}</li>`).join('')
-    + (none.length ? `<li><div class="unit"><div class="nm">Chưa rõ ${female ? 'cha' : 'mẹ'}</div></div>${kidsUl(none)}</li>` : '');
-  return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${tg}</div>${isC || !branches ? '' : `<ul>${branches}</ul>`}</li>`;
+  const { groups, none } = spouseGroups(id);
+  const cols = groups.map((g, i) => ({ card: card(g.s), pill: `<span class="ord">${lab} ${i + 1}</span>`, kids: g.kids.filter(k => ok.has(k)) }));
+  const nk = none.filter(k => ok.has(k));
+  if (nk.length) cols.push({ card: `<div class="nm">Chưa rõ ${female ? 'cha' : 'mẹ'}</div>`, pill: '', kids: nk, nm: true });
+  const kidsUl = ks => ks.length && !isC ? `<ul>${ks.map(k => node(k, seen, d + 1)).join('')}</ul>` : '';
+  const col = (c, pos) => `<div class="wf"><div class="cw ${pos}${c.nm ? ' nmw' : ''}">${c.card}${c.pill}</div>${kidsUl(c.kids)}</div>`;
+  return `<li class="${isC ? 'cl' : ''}"><div class="fam"><div class="wf"><div class="cw f">${card(m)}${tg}</div></div>${cols.map((c, i) => col(c, i === cols.length - 1 ? 'l' : 'm')).join('')}</div></li>`;
 }
 // ---------- Kéo để di chuyển & thu phóng cây ----------
 let zoom = 1;
