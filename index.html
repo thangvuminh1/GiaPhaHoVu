@@ -131,6 +131,21 @@ function pathOf(id) {
   }
   return { set, top: cur, depth, anchor: a };
 }
+// Nhiều vợ/chồng: chia con theo người đã sinh ra chúng (mẹ nếu chồng có nhiều vợ). Thứ tự 1, 2, 3 theo cột ord của bảng marriages (nếu có), không thì theo ngày sinh con đầu / ngày sinh người vợ.
+function spouseGroups(id) {
+  const groups = [...new Set(spousesOf(id))].map(get).filter(Boolean).map(s => {
+    const r = S.MR.find(r => (r.spouse1_id === id && r.spouse2_id === s.id) || (r.spouse2_id === id && r.spouse1_id === s.id));
+    return { s, ord: r && r.ord != null ? +r.ord : null, kids: [] };
+  });
+  const none = [];
+  kidsOf(id).forEach(k => {
+    const ps = parentsOf(k), g = groups.find(g => ps.includes(g.s.id));
+    (g ? g.kids : none).push(k);
+  });
+  const key = g => (g.kids.length ? get(g.kids[0]).birth_date : null) || g.s.birth_date || '9';
+  groups.sort((x, y) => (x.ord ?? 1e9) - (y.ord ?? 1e9) || key(x).localeCompare(key(y)));
+  return { groups, none };
+}
 function node(id, seen, d) {
   const m = get(id); seen.add(id);
   const sp = spousesOf(id).map(get).filter(Boolean); sp.forEach(s => seen.add(s.id));
@@ -141,7 +156,18 @@ function node(id, seen, d) {
   if (!anc && kids.length && collapseDepth != null && d - (F ? F.depth : 0) >= collapseDepth) csOf().add(id);
   const isC = !anc && kids.length > 0 && csOf().has(id);
   const tg = kids.length && !anc ? `<button type="button" class="tg ${isC ? 'cl' : ''}" data-tg="${id}" aria-expanded="${!isC}" aria-label="${isC ? 'Mở' : 'Thu gọn'} nhánh">${isC ? '+' + countDesc(id) : '−'}</button>` : '';
-  return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${sp.map(card).join('')}${tg}</div>${kids.length && !isC ? `<ul>${kids.map(k => node(k, seen, d + 1)).join('')}</ul>` : ''}</li>`;
+  if (sp.length < 2)   // 0 hoặc 1 vợ/chồng: hiển thị cạnh nhau như cũ
+    return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${sp.map(card).join('')}${tg}</div>${kids.length && !isC ? `<ul>${kids.map(k => node(k, seen, d + 1)).join('')}</ul>` : ''}</li>`;
+  // Nhiều vợ/chồng: mỗi người là một nhánh riêng, con cái nối xuống đúng người sinh ra
+  const female = m.gender === 'female', lab = female ? 'Chồng' : 'Vợ', ok = new Set(kids);
+  let { groups, none } = spouseGroups(id);
+  groups.forEach(g => g.kids = g.kids.filter(k => ok.has(k)));
+  none = none.filter(k => ok.has(k));
+  if (anc) groups = groups.filter(g => g.kids.length);
+  const kidsUl = ks => ks.length ? `<ul>${ks.map(k => node(k, seen, d + 1)).join('')}</ul>` : '';
+  const branches = groups.map((g, i) => `<li><div class="unit">${card(g.s)}<span class="ord">${lab} ${i + 1}</span></div>${kidsUl(g.kids)}</li>`).join('')
+    + (none.length ? `<li><div class="unit"><div class="nm">Chưa rõ ${female ? 'cha' : 'mẹ'}</div></div>${kidsUl(none)}</li>` : '');
+  return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${tg}</div>${isC || !branches ? '' : `<ul>${branches}</ul>`}</li>`;
 }
 // ---------- Kéo để di chuyển & thu phóng cây ----------
 let zoom = 1;
@@ -271,6 +297,27 @@ function profile(m) {
     ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}</div>
     <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_close">Đóng</button></div>`;
 }
+// Đổi thứ tự vợ/chồng (Vợ 1, 2, 3 trên cây) bằng nút ↑ ↓; lưu vào marriages.ord
+function ordBox(m) {
+  const { groups } = spouseGroups(m.id); if (groups.length < 2) return '';
+  const lab = m.gender === 'female' ? 'chồng' : 'vợ', last = groups.length - 1;
+  return `<div id="ordBox"><label>Thứ tự ${lab} trên cây</label>` + groups.map((g, i) =>
+    `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="flex:1">${i + 1}. ${esc(g.s.full_name)}</span>`
+    + `<button type="button" data-mv="${g.s.id}" data-d="-1" aria-label="Lên" ${i === 0 ? 'disabled' : ''}>↑</button>`
+    + `<button type="button" data-mv="${g.s.id}" data-d="1" aria-label="Xuống" ${i === last ? 'disabled' : ''}>↓</button></div>`).join('') + '</div>';
+}
+async function moveSpouse(m, sid, d) {
+  const ids = spouseGroups(m.id).groups.map(g => g.s.id), i = ids.indexOf(sid), j = i + d;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  for (let k = 0; k < ids.length; k++) {
+    const r = S.MR.find(r => (r.spouse1_id === m.id && r.spouse2_id === ids[k]) || (r.spouse2_id === m.id && r.spouse1_id === ids[k]));
+    if (!r) continue;
+    const { error } = await sb.from('marriages').update({ ord: k + 1 }).eq('id', r.id);
+    if (error) return alert(/ord/.test(error.message) ? 'Chưa có cột thứ tự. Chạy lệnh trong file update-order.sql ở Supabase → SQL Editor rồi thử lại.' : 'Lỗi: ' + error.message);
+  }
+  await refresh();
+}
 function panel() {
   const dlg = $('side'), body = $('sideBody'), m = selected && get(selected);
   if (!m) { if (dlg.open) dlg.close(); return; }
@@ -290,6 +337,7 @@ function panel() {
     <button type="button" id="b_here">Lấy vị trí hiện tại của tôi làm vị trí mộ</button>
     <label>Tiểu sử<textarea id="f_bio" rows="4">${esc(m.bio)}</textarea></label>
     <label>Ảnh chân dung<input id="f_photo" type="file" accept="image/*"></label>
+    ${ordBox(m)}
     <div class="row"><button class="primary" id="b_save">Lưu</button><button id="b_child">Thêm con</button><button id="b_spouse">Thêm vợ/chồng</button><button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_del" class="danger">Xóa</button></div>`;
     const hint = (i, o) => { const l = lunarOf($(i).value); $(o).textContent = l ? `= ${l.text} (âm lịch)` : ''; };
     $('f_birth').oninput = () => hint('f_birth', 'h_birth'); $('f_death').oninput = () => hint('f_death', 'h_death');
@@ -298,6 +346,7 @@ function panel() {
     $('f_lunar').oninput = lh; $('f_grave').oninput = gh; lh(); gh();
     $('b_here').onclick = () => useHere($('f_grave'));
     wireEditor(m);
+    if ($('ordBox')) $('ordBox').onclick = e => { const b = e.target.closest('[data-mv]'); if (b) moveSpouse(m, b.dataset.mv, +b.dataset.d); };
   }
   $('b_view').onclick = () => { const id = m.id; dlg.close(); reveal(id); go('tree'); showCard(id); };
   $('b_branch').onclick = () => { const id = m.id; dlg.close(); focusOn(id); };
@@ -321,7 +370,14 @@ function wireEditor(m) {
   };
   $('b_child').onclick = async () => {
     const name = prompt('Họ tên người con:'); if (!name) return;
-    const sp = spousesOf(m.id)[0]; collapsed.delete(m.id); collapsedF.delete(m.id);
+    let sp = spousesOf(m.id)[0];
+    const sids = spouseGroups(m.id).groups.map(g => g.s.id);
+    if (sids.length > 1) {
+      const n = prompt(`Con của ai?\n${sids.map((s, i) => `${i + 1}. ${get(s).full_name}`).join('\n')}\nNhập số (để trống nếu chưa rõ):`);
+      if (n === null) return;
+      sp = sids[(+n || 0) - 1] || null;
+    }
+    collapsed.delete(m.id); collapsedF.delete(m.id);
     const c = await run(sb.from('members').insert({ full_name: name, gender: 'male', generation: (m.generation || 0) + 1 }).select().single());
     await run(sb.from('parent_child').insert([{ parent_id: m.id, child_id: c.id }, ...(sp ? [{ parent_id: sp, child_id: c.id }] : [])]));
     selected = c.id; await refresh();
@@ -329,7 +385,9 @@ function wireEditor(m) {
   $('b_spouse').onclick = async () => {
     const name = prompt(m.gender === 'male' ? 'Họ tên vợ:' : 'Họ tên chồng:'); if (!name) return;
     const c = await run(sb.from('members').insert({ full_name: name, gender: m.gender === 'male' ? 'female' : 'male', generation: m.generation }).select().single());
-    await run(sb.from('marriages').insert({ spouse1_id: m.id, spouse2_id: c.id }));
+    const mine = S.MR.filter(r => r.spouse1_id === m.id || r.spouse2_id === m.id);
+    const ord = mine.length && mine.every(r => r.ord != null) ? { ord: Math.max(...mine.map(r => r.ord)) + 1 } : {};
+    await run(sb.from('marriages').insert({ spouse1_id: m.id, spouse2_id: c.id, ...ord }));
     selected = c.id; await refresh();
   };
   $('b_del').onclick = async () => {
