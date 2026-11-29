@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Quản trị gia phả</title>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -96,7 +96,22 @@ function home() {
       : '<p class="mute">Chưa có thành viên nào có ngày mất hoặc ngày giỗ âm lịch.</p>'}
     <h2 style="margin-top:24px">Sao lưu và nhập dữ liệu</h2>
     <div class="row"><button id="exp">Tải bản sao lưu (JSON)</button><label class="btn" style="margin:0;color:var(--ink)">Nhập từ JSON<input id="imp" type="file" accept=".json" hidden></label></div>
-    <p class="mute">Bản sao lưu gồm thành viên, quan hệ cha mẹ - con và vợ chồng. Nhập sẽ ghi đè các mục trùng mã.</p>`;
+    <p class="mute">Bản sao lưu gồm thành viên, quan hệ cha mẹ - con và vợ chồng. Nhập sẽ ghi đè các mục trùng mã.</p>
+    <h2 style="margin-top:24px">Dọn dẹp kho ảnh</h2>
+    <div class="row"><button id="cleanImg">Xóa ảnh không còn dùng</button></div>
+    <p id="cleanMsg" class="mute">Ảnh cũ được tự xóa khi đổi ảnh hoặc xóa thành viên. Nút này dọn nốt các ảnh tải lên từ trước. Nếu sau đó bạn nhập lại bản sao lưu JSON cũ, các thành viên trong bản đó sẽ mất ảnh đã bị xóa.</p>`;
+  $('cleanImg').onclick = async () => {
+    const btn = $('cleanImg'), msg = $('cleanMsg'); btn.disabled = true; msg.textContent = 'Đang kiểm tra…';
+    try {
+      const { total, orphans } = await findOrphanAvatars();
+      const mb = orphans.reduce((a, f) => a + f.size, 0) / 1048576;
+      if (!orphans.length) { msg.textContent = `Kho ảnh có ${total} tệp, không có ảnh thừa.`; return; }
+      if (!confirm(`Tìm thấy ${orphans.length}/${total} tệp ảnh không thành viên nào còn dùng (khoảng ${mb.toFixed(1)} MB). Xóa vĩnh viễn?`)) { msg.textContent = ''; return; }
+      for (let i = 0; i < orphans.length; i += 100) await run(sb.storage.from('avatars').remove(orphans.slice(i, i + 100).map(f => f.name)));
+      msg.textContent = `Đã xóa ${orphans.length} tệp (khoảng ${mb.toFixed(1)} MB).`;
+    } catch (e) { msg.textContent = 'Lỗi: ' + (e.message || e); }
+    finally { btn.disabled = false; }
+  };
   $('exp').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ members: S.M, parent_child: S.PC, marriages: S.MR }, null, 1)], { type: 'application/json' }));
@@ -220,9 +235,10 @@ $('mf').onsubmit = async e => {
       birth_date: f.birth_date.value || null, death_date: f.death_date.value || null, death_lunar: lp ? lunarStr(lp) : null, deceased: f.deceased.checked, grave_map: f.grave_map.value.trim() || null, bio: f.bio.value || null };
     const cur = F.id ? spousesOf(F.id) : [];
     let id = F.id;
+    const oldAvatar = F.id ? get(F.id)?.avatar_url : null;
     if (id) await run(sb.from('members').update(o).eq('id', id));
     else id = (await run(sb.from('members').insert(o).select().single())).id;
-    if (F.file) await run(sb.from('members').update({ avatar_url: await uploadAvatar(id, F.file) }).eq('id', id));
+    if (F.file) { await run(sb.from('members').update({ avatar_url: await uploadAvatar(id, F.file) }).eq('id', id)); removeAvatarFiles(oldAvatar); }
     await run(sb.from('parent_child').delete().eq('child_id', id));
     const ps = [F.father, F.mother].filter(Boolean).map(p => ({ parent_id: p, child_id: id }));
     if (ps.length) await run(sb.from('parent_child').insert(ps));
@@ -233,7 +249,8 @@ $('mf').onsubmit = async e => {
 };
 $('del').onclick = async () => {
   if (!confirm('Xóa thành viên này? Các quan hệ liên quan cũng bị xóa.')) return;
-  await run(sb.from('members').delete().eq('id', F.id)); $('dlg').close(); await refresh();
+  const oldAvatar = get(F.id)?.avatar_url;
+  await run(sb.from('members').delete().eq('id', F.id)); removeAvatarFiles(oldAvatar); $('dlg').close(); await refresh();
 };
 
 // ----- Người dùng, nhật ký -----

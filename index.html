@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gia phả dòng họ Vũ</title>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -240,7 +240,7 @@ function renderPeople() {
   const k = norm($('q').value);
   const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
   $('plist').innerHTML = (list.slice(0, plimit).map(m => `<button class="rc" data-id="${m.id}">${avatarHTML(m, 48)}<span class="t"><b>${esc(m.full_name)}</b>
-    <span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span>${isDead(m) ? '<span class="badge">†</span>' : ''}</button>`).join('')
+    <span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span>${isDead(m) ? '<span class="badge">'+lotus(18)+'</span>' : ''}</button>`).join('')
     || '<p class="mute">Không tìm thấy.</p>') + (list.length > plimit ? `<button id="more" class="btn">Xem thêm (còn ${list.length - plimit} người)</button>` : '');
 }
 function renderGio() {
@@ -316,6 +316,7 @@ function wireEditor(m) {
     await run(sb.from('members').update({ full_name: $('f_name').value.trim() || m.full_name, alias_name: $('f_alias').value || null, gender: $('f_gender').value,
       generation: +$('f_gen').value || null, birth_date: $('f_birth').value || null, death_date: $('f_death').value || null,
       death_lunar: lp ? lunarStr(lp) : null, deceased: $('f_dead').checked, grave_map: $('f_grave').value.trim() || null, bio: $('f_bio').value || null, avatar_url }).eq('id', m.id));
+    if (f) removeAvatarFiles(m.avatar_url);   // đã lưu xong mới xóa ảnh cũ
     await refresh();
   };
   $('b_child').onclick = async () => {
@@ -333,7 +334,7 @@ function wireEditor(m) {
   };
   $('b_del').onclick = async () => {
     if (!confirm(`Xóa “${m.full_name}”? Các quan hệ liên quan cũng bị xóa.`)) return;
-    const dlg = $('side'); await run(sb.from('members').delete().eq('id', m.id)); dlg.close(); await refresh();
+    const dlg = $('side'); await run(sb.from('members').delete().eq('id', m.id)); removeAvatarFiles(m.avatar_url); dlg.close(); await refresh();
   };
 }
 // ---------- Bản đồ mộ phần (Leaflet + OpenStreetMap) ----------
