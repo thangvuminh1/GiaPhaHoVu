@@ -20,8 +20,8 @@ input[type=file]{padding:6px}
 [hidden]{display:none!important}
 
 /* Đầu trang xanh */
-.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(135deg,var(--blue) 0 58%,var(--blue2) 58% 100%);padding:max(env(safe-area-inset-top,0px),18px) 20px 70px;border-radius:0 0 30px 30px;border-bottom:4px solid var(--amber)}
-.hero::before{content:"";position:absolute;right:0;top:0;width:min(300px,60%);height:100%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 160'%3E%3Cpath d='M200 10L60 95' stroke='%23fff' stroke-opacity='.22' stroke-width='5' stroke-linecap='round'/%3E%3Cg fill='%23fff' fill-opacity='.2'%3E%3Cpath d='M150 40c10-22 32-30 50-28-8 20-26 32-50 28z'/%3E%3Cpath d='M110 62c4-24 22-38 42-42-2 22-18 38-42 42z'/%3E%3Cpath d='M130 52c20 0 36 10 44 28-22 2-38-8-44-28z'/%3E%3Cpath d='M80 78c6-20 22-30 38-32-2 18-16 30-38 32z'/%3E%3C/g%3E%3C/svg%3E") no-repeat right top/contain}
+.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(90deg,rgba(16,86,78,.95) 0,rgba(16,86,78,.88) 42%,rgba(16,86,78,.5) 100%),url(assets/banner.jpg) 60% 40%/cover,var(--blue);padding:max(env(safe-area-inset-top,0px),18px) 20px 70px;border-radius:0 0 30px 30px;border-bottom:4px solid var(--amber)}
+.hero::before{display:none}
 .hero.slim{padding-bottom:56px}
 .hero-top{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:1000px;margin:0 auto}
 .hero h1{font:700 23px 'Noto Serif',serif;margin-right:auto;letter-spacing:.2px}
