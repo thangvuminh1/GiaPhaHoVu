@@ -109,7 +109,7 @@ function home() {
 // ---------- Cây ----------
 function card(m) {
   return `<div class="p ${m.gender === 'female' ? 'f' : ''} ${isDead(m) ? 'dead' : ''} ${selected === m.id ? 'sel' : ''}" data-id="${m.id}" tabindex="0" role="button">
-    ${avatarHTML(m, 52)}<b>${esc(m.full_name)}</b><small>${m.generation ? `Đời ${m.generation}` : ''}${yrs(m) ? ` · ${yrs(m)}` : ''}</small></div>`;
+    ${avatarHTML(m, 46)}<b>${esc(m.full_name)}</b><small>${m.generation ? `Đời ${m.generation}` : ''}${yrs(m) ? ` · ${yrs(m)}` : ''}</small></div>`;
 }
 // Trạng thái cây: nhánh thu gọn, chế độ xem nhánh một người
 let collapsed = new Set(), collapsedF = new Set(), collapseDepth = null, treeInit = false, focusId = null, F = null;

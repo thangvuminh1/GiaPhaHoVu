@@ -83,7 +83,9 @@ function useHere(input) {
 const thumbOf = u => /\/avatars\/[^/?]+-\d+\.jpg(\?.*)?$/.test(u) ? u.replace(/\.jpg(\?.*)?$/, '_t.jpg') : null;
 // Hoa sen: biểu tượng người đã mất
 const lotus = (s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="#e8678a" role="img" aria-label="Đã mất"><path d="M12 3.5c2.3 2.7 2.9 6 0 9.8-2.9-3.8-2.3-7.1 0-9.8zM4.5 8.5c3.3.2 6 2.7 7 6.8-3.6.2-6.4-1.9-7-6.8zm15 0c-3.3.2-6 2.7-7 6.8 3.6.2 6.4-1.9 7-6.8zM3.5 16.5c2.8 2.6 5.4 3.5 8.5 3.5s5.7-.9 8.5-3.5c-3.6-.7-5.6.6-8.5.6s-4.9-1.300-8.500-.600z"/></svg>`;
-function avatarHTML(m, size = 44) {
+// Ảnh đại diện nằm trong khung tròn (khung vẽ đè lên viền ảnh)
+const avatarHTML = (m, size = 44) => `<span class="avf" style="--s:${size}px">${avatarInner(m, size)}</span>`;
+function avatarInner(m, size = 44) {
   const st = `width:${size}px;height:${size}px`;
   if (m.avatar_url) {
     const t = size <= 80 ? thumbOf(m.avatar_url) : null;   // ảnh nhỏ → dùng bản thu nhỏ; ảnh cũ chưa có bản nhỏ thì tự quay về ảnh gốc
