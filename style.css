@@ -168,10 +168,11 @@ label.chk input{width:auto;margin:0}
   background:url(assets/frame-card-l.webp) center/100% 100% no-repeat}
 @media (prefers-color-scheme:dark){.p{background-image:url(assets/frame-card-d.webp)}}
 .p.dead::after{top:36px;right:10px}
-#side{width:min(460px,100vw);background:url(assets/frame-card.webp) top/100% auto no-repeat,url(assets/frame-card.webp) bottom/100% auto no-repeat,var(--panel)}
-#side .dlg-in{padding:96px 36px 128px}
 /* Thẻ nam: khung đỏ – ngọc, nền vàng, chữ đỏ */
 .p:not(.f){background:url(assets/frame-card-m.webp) center/100% 100% no-repeat;padding:42px 20px 54px;min-width:124px}
 .p:not(.f) b{color:#9c1118}
 .p:not(.f) small{color:#7a2a16}
 .p:not(.f).dead::after{top:46px;right:16px}
+/* Hồ sơ: họa tiết trên/dưới cuộn cùng nội dung, viền hai bên lặp theo chiều dọc → chữ không bị đè */
+#side{--W:min(460px,100vw);width:var(--W);background:url(assets/dlg-top.webp) top/100% auto no-repeat,url(assets/dlg-bot.webp) bottom/100% auto no-repeat,url(assets/dlg-rail.webp) top/100% auto repeat-y,var(--panel);background-attachment:local}
+#side .dlg-in{padding:calc(var(--W)*.29) calc(var(--W)*.1) calc(var(--W)*.31)}
