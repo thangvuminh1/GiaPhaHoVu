@@ -350,8 +350,7 @@ $('treeTools').onclick = e => {
 // ---------- Thành viên, ngày giỗ ----------
 let plimit = 100;
 function renderPeople() {
-  const k = norm($('q').value);
-  const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
+  const list = searchMembers(S.M.slice().sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b)), $('q').value);
   $('plist').innerHTML = (list.slice(0, plimit).map(m => `<button class="rc" data-id="${m.id}">${avatarHTML(m, 48)}<span class="t"><b>${esc(m.full_name)}</b>
     <span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span>${isDead(m) ? '<span class="badge">'+lotus(18)+'</span>' : ''}</button>`).join('')
     || '<p class="mute">Không tìm thấy.</p>') + (list.length > plimit ? `<button id="more" class="btn">Xem thêm (còn ${list.length - plimit} người)</button>` : '');
@@ -402,8 +401,7 @@ function renderDinh() {
   $('dq').value = dinhQ; renderDinhAdd();
 }
 function renderDinhAdd() {
-  const k = norm(dinhQ);
-  const c = S.M.filter(m => m.gender === 'male' && !isDead(m) && m.dinh == null && !isDinh(m) && (!k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k))).sort(dinhSort);
+  const c = searchMembers(S.M.filter(m => m.gender === 'male' && !isDead(m) && m.dinh == null && !isDinh(m)).sort(dinhSort), dinhQ);
   $('dadd').innerHTML = c.slice(0, 30).map(m => dinhRow(m, dinhBtn(m, true, 'Thêm vào'))).join('')
     + (c.length > 30 ? `<p class="mute">Còn ${c.length - 30} người nữa, gõ tên để lọc.</p>` : '')
     || '<p class="mute">Không có ai để thêm. Con rể và các nam khác chưa nằm trong danh sách sẽ hiện ở đây.</p>';
@@ -533,9 +531,9 @@ function relPick(slot) {
 }
 function relList(slot) {
   const el = document.querySelector(`[data-l="${slot}"]`); if (!el) return;
-  const k = norm(REL['q' + slot]);
-  const c = k ? S.M.filter(m => norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort(dinhSort).slice(0, 8) : [];
+  const k = norm(REL['q' + slot]), all = k ? searchMembers(S.M.slice().sort(dinhSort), REL['q' + slot]) : [], c = all.slice(0, 15);
   el.innerHTML = c.map(m => `<button class="rc" type="button" data-pick="${slot}:${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span></button>`).join('')
+    + (all.length > c.length ? `<p class="mute">Còn ${all.length - c.length} người nữa, gõ thêm họ hoặc tên đệm để lọc.</p>` : '')
     || (k ? '<p class="mute">Không tìm thấy.</p>' : '');
 }
 function relShow() {

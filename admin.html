@@ -135,8 +135,7 @@ function home() {
 // ----- Thành viên (dạng thẻ có ảnh) -----
 let mlimit = 120;
 function members() {
-  const k = norm($('mq').value);
-  const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
+  const list = searchMembers(S.M.slice().sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b)), $('mq').value);
   $('grid').innerHTML = list.slice(0, mlimit).map(m => {
     const sp = spousesOf(m.id).map(nameOf).join(', '), g = nextGio(m);
     return `<div class="mc"><button class="mc-main" data-edit="${m.id}">${avatarHTML(m, 56)}<span><b>${esc(m.full_name)}</b>
@@ -213,8 +212,8 @@ function openPicker(k) {
   renderPicker(); $('pick').showModal();
 }
 function renderPicker() {
-  const q = norm($('pq').value), g = { father: 'male', mother: 'female' }[picking];
-  const list = S.M.filter(m => m.id !== F.id && (!g || m.gender === g) && (!q || norm(m.full_name).includes(q))).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')).slice(0, 60);
+  const g = { father: 'male', mother: 'female' }[picking];
+  const list = searchMembers(S.M.filter(m => m.id !== F.id && (!g || m.gender === g)).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')), $('pq').value).slice(0, 60);
   $('pgrid').innerHTML = list.map(m => `<button type="button" class="mc-main mc" data-id="${m.id}">${avatarHTML(m, 44)}<span><b>${esc(m.full_name)}</b><small class="mute">${m.generation ? 'Đời ' + m.generation + ' ' : ''}${yrs(m)}</small></span></button>`).join('') || '<p class="mute">Không có ai phù hợp.</p>';
 }
 $('pq').oninput = renderPicker;

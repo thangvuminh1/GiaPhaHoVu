@@ -1,7 +1,31 @@
 const cfg = window.APP_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+// Chuẩn hóa để so sánh: chữ thường, bỏ dấu, đ → d, gộp khoảng trắng. (Chữ thường trước khi đổi đ để "Đ" hoa cũng được xử lý.)
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+// Giữ dấu (chỉ đưa về dạng gõ sẵn NFC, chữ thường): để ưu tiên người trùng cả dấu khi người dùng có gõ dấu
+const fold = s => String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+// Tìm thành viên theo tên: không cần dấu, gõ nhiều từ không cần đúng thứ tự (mỗi từ khớp ở bất kỳ đâu trong tên hoặc tên húy).
+// Kết quả xếp theo độ khớp: trùng cả tên > trùng tên gọi (từ cuối) > gõ có dấu và khớp dấu > khớp đầu từ; bằng điểm thì giữ thứ tự của danh sách truyền vào.
+function searchMembers(list, q) {
+  const k = norm(q); if (!k) return list;
+  const toks = k.split(' '), qf = fold(q), qft = qf.split(' ');
+  const out = [];
+  for (const m of list) {
+    const name = norm(m.full_name), all = name + ' ' + norm(m.alias_name);
+    if (!toks.every(t => all.includes(t))) continue;
+    const w = name.split(' '), fn = fold(m.full_name), fw = fn.split(' ');
+    let s = 0;
+    if (name === k) s += 100;
+    if (w[w.length - 1] === toks[toks.length - 1]) s += 40;                         // trùng tên gọi (từ cuối)
+    if (fw[fw.length - 1] === qft[qft.length - 1]) s += 30;                         // ...và trùng cả dấu
+    if (fn.includes(qf)) s += 25; else if (qft.every(t => fn.includes(t))) s += 10;  // khớp cả dấu
+    if (toks.every(t => w.some(x => x.startsWith(t)))) s += 20;                      // khớp đầu từ
+    if (name.startsWith(k)) s += 5;
+    out.push({ m, s });
+  }
+  return out.sort((a, b) => b.s - a.s).map(x => x.m);   // sort ổn định: bằng điểm giữ nguyên thứ tự cũ
+}
 if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes('YOUR-')) {
   document.body.innerHTML = '<p style="padding:24px">Chưa kết nối Supabase. Mở <b>config.js</b> và điền SUPABASE_URL, SUPABASE_ANON_KEY.</p>';
   throw new Error('Thiếu cấu hình Supabase');
