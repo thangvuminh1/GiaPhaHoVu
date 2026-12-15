@@ -204,3 +204,10 @@ label.chk input{width:auto;margin:0}
 /* Nút ẩn thông báo giỗ */
 .gx{margin-left:auto;align-self:flex-start;background:none;box-shadow:none;color:#3a2600;font-size:22px;line-height:1;padding:2px 8px;opacity:.7}
 .gx:hover{opacity:1}
+
+/* Mối quan hệ */
+.relpick{margin-top:12px}
+.relres{background:var(--card);border-radius:20px;padding:16px;box-shadow:var(--sh);margin-top:16px}
+.relres h3{font:700 20px 'Noto Serif',serif;color:var(--blue);margin:0 0 10px}
+.relres p{margin:6px 0}
+@media (prefers-color-scheme:dark){.relres h3{color:var(--amber)}}

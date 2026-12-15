@@ -51,6 +51,14 @@
     <div class="list" id="glist"></div>
     <div id="ghid"></div>
   </section>
+  <section id="v-rel" class="sheet" hidden>
+    <h2>Mối quan hệ</h2>
+    <p class="mute">Chọn hai thành viên để xem họ có quan hệ gì với nhau.</p>
+    <div class="relpick" id="relA"></div>
+    <div class="row" style="justify-content:center"><button type="button" id="relSwap">⇅ Đổi chỗ</button></div>
+    <div class="relpick" id="relB"></div>
+    <div id="relOut"></div>
+  </section>
   <section id="v-dinh" class="sheet" hidden>
     <h2>Suất đinh</h2>
     <div id="dsum"></div>
@@ -91,7 +99,7 @@ const T0 = new Date();
 
 function go(v) {
   view = v;
-  ['home', 'tree', 'people', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== v);
+  ['home', 'tree', 'people', 'rel', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== v);
   document.querySelectorAll('#bar [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'people') $('q').focus();
   if (v === 'map') renderMap();
@@ -110,9 +118,9 @@ function home() {
   const gios = S.M.filter(m => !m.hide_gio).map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
   $('stats').innerHTML = `<div class="stat"><b>${S.M.length}</b>thành viên</div><div class="stat"><b>${Math.max(0, ...S.M.map(m => m.generation || 0))}</b>đời</div><div class="stat"><b>${gios.filter(x => x.g.days <= 30).length}</b>giỗ trong 30 ngày</div>`;
   const tile = (id, icon, label, href) => `<${href ? `a href="${href}"` : `button id="${id}"`} class="tile"><span class="ic">${ic(icon, 32)}</span>${label}</${href ? 'a' : 'button'}>`;
-  $('tiles').innerHTML = tile('tTree', 'tree', 'Cây phả hệ') + tile('tPeople', 'people', 'Thành viên') + tile('tGio', 'cal', 'Ngày giỗ') + tile('tMap', 'pin', 'Bản đồ mộ phần') + tile('tDinh', 'user', 'Suất đinh') +
+  $('tiles').innerHTML = tile('tTree', 'tree', 'Cây phả hệ') + tile('tPeople', 'people', 'Thành viên') + tile('tRel', 'link', 'Mối quan hệ') + tile('tGio', 'cal', 'Ngày giỗ') + tile('tMap', 'pin', 'Bản đồ mộ phần') + tile('tDinh', 'user', 'Suất đinh') +
     (S.role === 'admin' ? tile('', 'gear', 'Quản trị', 'admin.html') : tile('tAcc', 'user', S.user ? 'Tài khoản' : 'Đăng nhập'));
-  $('tTree').onclick = () => go('tree'); $('tPeople').onclick = () => go('people'); $('tGio').onclick = () => go('gio'); $('tMap').onclick = () => go('map'); $('tDinh').onclick = () => go('dinh');
+  $('tTree').onclick = () => go('tree'); $('tPeople').onclick = () => go('people'); $('tRel').onclick = () => go('rel'); $('tGio').onclick = () => go('gio'); $('tMap').onclick = () => go('map'); $('tDinh').onclick = () => go('dinh');
   if ($('tAcc')) $('tAcc').onclick = openAccount;
   const n = gios[0];
   $('nextGio').innerHTML = n ? `<div class="amber">${ic('cal', 30)}<div><b>Giỗ sắp tới: ${esc(n.m.full_name)}</b>
@@ -420,6 +428,140 @@ $('v-dinh').addEventListener('click', e => {
   if (t) setDinh(t.dataset.dtog, t.dataset.v === '1'); else openFrom(e);
 });
 
+// ---------- Mối quan hệ giữa hai người ----------
+// Tìm tổ tiên chung gần nhất (đi ngược theo cha mẹ), rồi gọi tên quan hệ theo cách xưng hô của người Việt.
+// Nếu không cùng huyết thống thì thử qua vợ/chồng (dâu, rể, bố/mẹ vợ, anh/chị/em chồng…).
+function ancMap(id) {
+  const m = new Map([[id, { d: 0, path: [id] }]]); let q = [id];
+  while (q.length) {
+    const nx = [];
+    for (const u of q) for (const p of parentsOf(u)) if (!m.has(p) && get(p)) { m.set(p, { d: m.get(u).d + 1, path: [...m.get(u).path, p] }); nx.push(p); }
+    q = nx;
+  }
+  return m;
+}
+function blood(x, y) {
+  const mx = ancMap(x), my = ancMap(y); let best = null;
+  for (const [id, a] of mx) {
+    const b = my.get(id); if (!b) continue;
+    const tot = a.d + b.d;
+    if (!best || tot < best.tot || (tot === best.tot && get(id).gender === 'male' && get(best.lca).gender !== 'male')) best = { lca: id, tot, dx: a.d, dy: b.d, px: a.path, py: b.path };
+  }
+  return best;
+}
+// Nhánh c1 có lớn hơn nhánh c2 không (c1, c2 là con của cùng một người). Theo thứ tự trên cây: con vợ trước đứng trước con vợ sau, rồi theo thứ tự xếp tay/năm sinh.
+function branchOlder(lca, c1, c2) {
+  const { groups, none } = spouseGroups(lca), ord = [...groups.flatMap(g => g.kids), ...none];
+  const i = ord.indexOf(c1), j = ord.indexOf(c2);
+  return i >= 0 && j >= 0 ? i < j : bySib(get(c1), get(c2)) < 0;
+}
+// Quan hệ huyết thống: "x là ___ của y". Trả về { t: tên đầy đủ, s: tên ngắn, k: loại, ... } hoặc null
+function bloodKin(x, y) {
+  if (x === y) return null;
+  const r = blood(x, y); if (!r) return null;
+  const { lca, dx, dy, px, py } = r, X = get(x), Y = get(y), f = X.gender === 'female', mm = f ? 'bà' : 'ông';
+  const sideOf = id => get(id)?.gender === 'female' ? 'ngoại' : 'nội';
+  if (dx === 0) {   // x là bậc trên trực hệ của y
+    const side = sideOf(py[1]);
+    const t = dy === 1 ? (f ? 'mẹ' : 'bố') : dy === 2 ? `${mm} ${side}` : dy === 3 ? `cụ ${mm} ${side}` : dy === 4 ? `kỵ ${mm} ${side}` : `${mm} tổ (trên ${dy} đời, bên ${side})`;
+    return { t, s: dy === 1 ? t : dy === 2 ? mm : dy === 3 ? 'cụ' : dy === 4 ? 'kỵ' : 'tổ tiên', k: dy === 1 ? 'parent' : 'anc' };
+  }
+  if (dy === 0) {   // x là con cháu trực hệ của y
+    const side = sideOf(px[px.length - 2]), nm = ['', 'con', 'cháu', 'chắt', 'chút', 'chít'][dx];
+    return { t: dx === 1 ? (f ? 'con gái' : 'con trai') : nm ? `${nm} ${side}` : `hậu duệ đời thứ ${dx} (${side})`, s: nm || 'hậu duệ', k: dx === 1 ? 'child' : 'desc' };
+  }
+  const c1 = px[px.length - 2], c2 = py[py.length - 2], older = branchOlder(lca, c1, c2);   // older: nhánh của x lớn hơn nhánh của y
+  if (dx === dy) {
+    const ab = older ? (f ? 'chị' : 'anh') : 'em';
+    if (dx === 1) {
+      const pa = parentsOf(x), pb = parentsOf(y), sh = pa.filter(p => pb.includes(p));
+      const half = pa.some(p => !sh.includes(p)) && pb.some(p => !sh.includes(p));   // cả hai đều có cha/mẹ riêng
+      const t = older ? ab : (f ? 'em gái' : 'em trai');
+      return { t: half ? `${t} (${get(sh[0])?.gender === 'female' ? 'cùng mẹ khác cha' : 'cùng cha khác mẹ'})` : t, s: ab, k: 'sib', older };
+    }
+    const lv = ['', '', 'ông bà', 'cụ', 'kỵ'][dx] || `tổ đời ${dx}`;
+    return { t: `${ab} họ (cùng ${lv})`, s: `${ab} họ`, k: 'cousin', older };
+  }
+  if (dx < dy) {   // x cao đời hơn y: bác, chú, cô, cậu, dì (và ông/bà bên họ)
+    const P = get(py[py.length - 1 - dx]), k = dy - dx;
+    const base = P.gender !== 'female' ? (older ? 'bác' : (f ? 'cô' : 'chú')) : (f ? 'dì' : 'cậu'), ho = dx >= 2 ? ' họ' : '';
+    if (k === 1) return { t: base + ho, s: base, k: 'uncle', base, ho, older, d: `là ${older ? (f ? 'chị' : 'anh') : 'em'}${ho} của ${P.full_name} (${P.gender === 'female' ? 'mẹ' : 'bố'} của ${Y.full_name})` };
+    return { t: `${mm} ${base}${ho}`, s: mm, k: 'granduncle' };
+  }
+  const Q = get(px[px.length - 1 - dy]), k = dx - dy;   // x thấp đời hơn y: cháu, chắt, chút, chít
+  const nm = ['', 'cháu', 'chắt', 'chút', 'chít'][k] || `hậu duệ ${k} đời`;
+  return { t: nm + (dy >= 2 ? ' họ' : ''), s: nm, k: k === 1 ? 'nephew' : 'desc2', d: k === 1 ? `là con của ${Q.full_name}` : undefined };
+}
+// Quan hệ đầy đủ (kể cả qua hôn nhân): "x là ___ của y"
+function kin(x, y) {
+  const b = bloodKin(x, y); if (b) return b;
+  const X = get(x), Y = get(y), fx = X.gender === 'female';
+  if (spousesOf(x).includes(y)) {
+    const n = spouseGroups(y).groups.findIndex(g => g.s.id === x), t = fx ? 'vợ' : 'chồng';
+    return { t: spousesOf(y).length > 1 && n >= 0 ? `${t} thứ ${n + 1}` : t, s: t, k: 'spouse' };
+  }
+  for (const sx of spousesOf(x)) {   // x là vợ/chồng của một người họ hàng với y
+    const r = bloodKin(sx, y); if (!r) continue;
+    let t;
+    if (r.k === 'child') t = fx ? 'con dâu' : 'con rể';
+    else if (r.k === 'sib') t = fx ? (r.older ? 'chị dâu' : 'em dâu') : (r.older ? 'anh rể' : 'em rể');
+    else if (r.k === 'uncle' && !r.ho) t = (fx ? { 'bác': 'bác gái', 'chú': 'thím', 'cậu': 'mợ' } : { 'bác': 'bác trai', 'cô': 'dượng', 'dì': 'dượng' })[r.base];
+    else if (r.k === 'nephew') t = fx ? 'cháu dâu' : 'cháu rể';
+    else if (r.k === 'parent') t = fx ? 'mẹ kế' : 'bố dượng';
+    return { t: t || `${fx ? 'vợ' : 'chồng'} của ${r.t}`, s: t || `${fx ? 'vợ' : 'chồng'} của ${r.t}`, k: 'inlaw' };
+  }
+  for (const sy of spousesOf(y)) {   // x là họ hàng của vợ/chồng của y
+    const r = bloodKin(x, sy); if (!r) continue;
+    const sp = Y.gender === 'female' ? 'chồng' : 'vợ';
+    const t = r.k === 'parent' ? `${fx ? 'mẹ' : 'bố'} ${sp}` : r.k === 'sib' ? `${r.older ? (fx ? 'chị' : 'anh') : 'em'} ${sp}` : r.k === 'child' ? (sp === 'chồng' ? 'con chồng' : 'con riêng của vợ') : `${r.t} bên ${sp}`;
+    return { t, s: t, k: 'inlaw' };
+  }
+  return null;
+}
+const REL = { a: null, b: null, qa: '', qb: '' };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function relPick(slot) {
+  const box = $('rel' + slot.toUpperCase()); if (!box) return;
+  if (REL[slot] && !get(REL[slot])) REL[slot] = null;
+  const m = REL[slot] && get(REL[slot]);
+  if (m) {
+    box.innerHTML = `<div class="drow"><div class="rc">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span></div><button class="dbtn" type="button" data-clr="${slot}">Đổi</button></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="search"><input type="search" data-q="${slot}" placeholder="Người thứ ${slot === 'a' ? 'nhất' : 'hai'}: gõ tên, không cần dấu" value="${esc(REL['q' + slot])}"></div><div class="list" data-l="${slot}"></div>`;
+  relList(slot);
+}
+function relList(slot) {
+  const el = document.querySelector(`[data-l="${slot}"]`); if (!el) return;
+  const k = norm(REL['q' + slot]);
+  const c = k ? S.M.filter(m => norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort(dinhSort).slice(0, 8) : [];
+  el.innerHTML = c.map(m => `<button class="rc" type="button" data-pick="${slot}:${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span></button>`).join('')
+    || (k ? '<p class="mute">Không tìm thấy.</p>' : '');
+}
+function relShow() {
+  const o = $('relOut'), a = REL.a && get(REL.a), b = REL.b && get(REL.b);
+  if (!a || !b) { o.innerHTML = ''; return; }
+  if (a.id === b.id) { o.innerHTML = '<div class="relres"><p>Hai lựa chọn là cùng một người.</p></div>'; return; }
+  const k1 = kin(a.id, b.id), k2 = kin(b.id, a.id);
+  if (!k1 || !k2) { o.innerHTML = '<div class="relres"><p>Chưa tìm thấy mối quan hệ giữa hai người trong dữ liệu.</p><p class="mute">Có thể họ không cùng một nhánh, hoặc thiếu liên kết cha mẹ / vợ chồng ở đâu đó trên cây.</p></div>'; return; }
+  const sentence = (p, q, k) => `<p><b>${esc(p.full_name)}</b> là <b>${esc(k.t)}</b> của <b>${esc(q.full_name)}</b>.${k.d ? ` <span class="mute">(${esc(p.full_name)} ${esc(k.d)})</span>` : ''}</p>`;
+  const age = ['sib', 'cousin', 'uncle'].includes(k1.k) || ['sib', 'cousin', 'uncle'].includes(k2.k);
+  o.innerHTML = `<div class="relres"><h3>${esc(cap(k1.s))} – ${esc(cap(k2.s))}</h3>${sentence(a, b, k1)}${sentence(b, a, k2)}${age ? '<p class="mute" style="font-size:12px">Anh/chị/em, bác/chú tính theo thứ tự các nhánh trên cây (con vợ trước đứng trước con vợ sau, rồi theo thứ tự anh chị em), không chỉ theo năm sinh.</p>' : ''}</div>`;
+}
+function relAll() { relPick('a'); relPick('b'); relShow(); }
+$('v-rel').addEventListener('click', e => {
+  const p = e.target.closest('[data-pick]'), c = e.target.closest('[data-clr]');
+  if (p) {
+    const [s, id] = p.dataset.pick.split(':'); REL[s] = id; REL['q' + s] = ''; relAll();
+    if (s === 'a' && !REL.b) document.querySelector('[data-q="b"]')?.focus();
+  } else if (c) {
+    REL[c.dataset.clr] = null; relAll(); document.querySelector(`[data-q="${c.dataset.clr}"]`)?.focus();
+  } else if (e.target.closest('#relSwap')) {
+    [REL.a, REL.b] = [REL.b, REL.a]; [REL.qa, REL.qb] = [REL.qb, REL.qa]; relAll();
+  }
+});
+$('v-rel').addEventListener('input', e => { const q = e.target.dataset?.q; if (!q) return; REL['q' + q] = e.target.value; relList(q); });
+
 // ---------- Hồ sơ / chỉnh sửa (bảng trượt từ dưới) ----------
 function profile(m) {
   const ps = parentsOf(m.id).map(p => get(p)?.full_name).filter(Boolean), sp = spousesOf(m.id).map(p => get(p)?.full_name).filter(Boolean);
@@ -436,7 +578,7 @@ function profile(m) {
     ${isDinh(m) ? line('Suất đinh', 'Có') : ''}
     ${g ? line('Ngày giỗ', `<b>${p2(g.ld)}/${p2(g.lm)} âm lịch</b> · sắp tới ${solarText(g.date)} dương lịch`) : ''}
     ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}</div>
-    <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_close">Đóng</button></div>`;
+    <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_rel">Mối quan hệ</button><button id="b_close">Đóng</button></div>`;
 }
 // Đổi thứ tự vợ/chồng (Vợ 1, 2, 3 trên cây) bằng nút ↑ ↓; lưu vào marriages.ord
 function ordBox(m) {
@@ -447,19 +589,28 @@ function ordBox(m) {
     + `<button type="button" data-mv="${g.s.id}" data-d="-1" aria-label="Lên" ${i === 0 ? 'disabled' : ''}>↑</button>`
     + `<button type="button" data-mv="${g.s.id}" data-d="1" aria-label="Xuống" ${i === last ? 'disabled' : ''}>↓</button></div>`).join('') + '</div>';
 }
-// Thứ tự anh chị em (con của cùng một người cha/mẹ, đúng như hàng con trên cây): xếp tay bằng nút ↑ ↓ khi không biết năm sinh; lưu vào members.sib_ord
+// Thứ tự anh chị em: cùng mẹ (cùng vợ) thì xếp tay bằng nút ↑ ↓ khi không biết năm sinh, lưu vào members.sib_ord.
+// Khác mẹ thì con vợ trước đứng trước con vợ sau (thứ tự vợ chỉnh ở ô "Thứ tự vợ trên cây"), đúng như cách cây vẽ.
 const sibParent = m => { const ps = parentsOf(m.id).map(get).filter(Boolean); return ps.find(p => p.gender === 'male') || ps[0] || null; };
+function sibGroup(m) {   // nhóm anh chị em cùng mẹ với m: { p, title, ids, multi }
+  const p = sibParent(m); if (!p) return null;
+  const { groups, none } = spouseGroups(p.id), lab = p.gender === 'female' ? 'Chồng' : 'Vợ';
+  const all = [...groups.map((g, i) => ({ title: groups.length > 1 ? `${lab} ${i + 1}: ${g.s.full_name}` : g.s.full_name, ids: g.kids })), { title: `Chưa rõ ${p.gender === 'female' ? 'cha' : 'mẹ'}`, ids: none }];
+  const g = all.find(x => x.ids.includes(m.id)); if (!g) return null;
+  return { p, title: g.title, ids: g.ids, multi: groups.length > 1 };
+}
 function sibBox(m) {
-  const p = sibParent(m); if (!p) return '';
-  const ids = kidsOf(p.id); if (ids.length < 2) return '';
-  const last = ids.length - 1, manual = ids.some(id => get(id).sib_ord != null);
-  return `<div id="sibBox"><label>Thứ tự anh chị em (con của ${esc(p.full_name)}): trên là anh/chị, dưới là em</label>` + ids.map((id, i) => {
-    const c = get(id), mom = parentsOf(id).filter(x => x !== p.id).map(x => get(x)?.full_name).filter(Boolean)[0];
+  const g = sibGroup(m); if (!g) return '';
+  const note = g.multi ? '<p class="mute" style="font-size:12px;margin:6px 0 0">Con của vợ trước luôn đứng trước con của vợ sau. Muốn đổi, chỉnh ở ô "Thứ tự vợ trên cây".</p>' : '';
+  if (g.ids.length < 2) return note ? `<div id="sibBox">${note}</div>` : '';
+  const last = g.ids.length - 1, manual = g.ids.some(id => get(id).sib_ord != null);
+  return `<div id="sibBox"><label>Thứ tự anh chị em cùng mẹ (${esc(g.title)}): trên là anh/chị, dưới là em</label>` + g.ids.map((id, i) => {
+    const c = get(id);
     return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="flex:1;min-width:0${id === m.id ? ';font-weight:600;color:var(--ink)' : ''}">${i + 1}. ${esc(c.full_name)}`
-      + `<small class="mute">${yrs(c) ? ' · ' + esc(yrs(c)) : ''}${mom ? ' · mẹ ' + esc(mom) : ''}</small></span>`
+      + `<small class="mute">${yrs(c) ? ' · ' + esc(yrs(c)) : ''}</small></span>`
       + `<button type="button" data-sib="${id}" data-d="-1" aria-label="Lên" ${i === 0 ? 'disabled' : ''}>↑</button>`
       + `<button type="button" data-sib="${id}" data-d="1" aria-label="Xuống" ${i === last ? 'disabled' : ''}>↓</button></div>`;
-  }).join('') + (manual ? '<div class="row"><button type="button" id="sibReset">Xếp lại theo năm sinh</button></div>' : '<p class="mute" style="font-size:12px;margin:6px 0 0">Đang xếp theo năm sinh. Người chưa rõ năm sinh nằm cuối, bấm ↑ ↓ để xếp lại.</p>') + '</div>';
+  }).join('') + (manual ? '<div class="row"><button type="button" id="sibReset">Xếp lại theo năm sinh</button></div>' : '<p class="mute" style="font-size:12px;margin:6px 0 0">Đang xếp theo năm sinh. Người chưa rõ năm sinh nằm cuối, bấm ↑ ↓ để xếp lại.</p>') + note + '</div>';
 }
 async function saveSibOrd(rows) {   // rows: [{ id, ord }]; chỉ ghi những người có thay đổi
   if (!hasCol('sib_ord')) return alert(NEED_SQL_ORD);
@@ -469,15 +620,15 @@ async function saveSibOrd(rows) {   // rows: [{ id, ord }]; chỉ ghi những ng
   await refresh();
 }
 function moveSib(m, sid, d) {
-  const p = sibParent(m); if (!p) return;
-  const ids = kidsOf(p.id), i = ids.indexOf(sid), j = i + d;
+  const g = sibGroup(m); if (!g) return;
+  const ids = [...g.ids], i = ids.indexOf(sid), j = i + d;
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  return saveSibOrd(ids.map((id, k) => ({ id, ord: k + 1 })));   // xếp tay cả nhóm để thứ tự không bị lẫn với người đã có năm sinh
+  return saveSibOrd(ids.map((id, k) => ({ id, ord: k + 1 })));   // xếp tay cả nhóm cùng mẹ để không lẫn với người đã có năm sinh
 }
 function resetSib(m) {
-  const p = sibParent(m); if (!p) return;
-  return saveSibOrd(kidsOf(p.id).map(id => ({ id, ord: null })));
+  const g = sibGroup(m); if (!g) return;
+  return saveSibOrd(g.ids.map(id => ({ id, ord: null })));
 }
 async function moveSpouse(m, sid, d) {
   const ids = spouseGroups(m.id).groups.map(g => g.s.id), i = ids.indexOf(sid), j = i + d;
@@ -514,7 +665,7 @@ function panel() {
     <label>Tiểu sử<textarea id="f_bio" rows="4">${esc(m.bio)}</textarea></label>
     <label>Ảnh chân dung<input id="f_photo" type="file" accept="image/*"></label>
     ${ordBox(m)}${sibBox(m)}
-    <div class="row"><button class="primary" id="b_save">Lưu</button><button id="b_child">Thêm con</button><button id="b_spouse">Thêm vợ/chồng</button><button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_del" class="danger">Xóa</button></div>`;
+    <div class="row"><button class="primary" id="b_save">Lưu</button><button id="b_child">Thêm con</button><button id="b_spouse">Thêm vợ/chồng</button><button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_rel">Mối quan hệ</button><button id="b_del" class="danger">Xóa</button></div>`;
     const hint = (i, o) => { const l = lunarOf($(i).value); $(o).textContent = l ? `= ${l.text} (âm lịch)` : ''; };
     const byh = () => $('h_byear').textContent = $('f_birth').value ? 'Đã có ngày sinh nên năm lấy theo ngày đó.' : '';
     $('f_birth').oninput = () => { hint('f_birth', 'h_birth'); byh(); }; byh(); const dyh = () => $('h_dyear').textContent = $('f_death').value ? 'Đã có ngày mất nên năm lấy theo ngày đó.' : '';
@@ -532,6 +683,7 @@ function panel() {
   }
   $('b_view').onclick = () => { const id = m.id; dlg.close(); reveal(id); go('tree'); showCard(id); };
   $('b_branch').onclick = () => { const id = m.id; dlg.close(); focusOn(id); };
+  $('b_rel').onclick = () => { const id = m.id; dlg.close(); REL.a = id; REL.b = null; REL.qb = ''; relAll(); go('rel'); };
   if ($('b_close')) $('b_close').onclick = () => dlg.close();
   if (!dlg.open) dlg.showModal();
 }
@@ -617,7 +769,7 @@ $('mlist').onclick = e => {
   const mk = markers[b.dataset.fly]; window.scrollTo({ top: 0, behavior: 'smooth' });
   map.flyTo(mk.getLatLng(), 18); mk.openPopup();
 };
-function renderAll() { home(); renderTree(); renderPeople(); renderGio(); renderDinh(); if (view === 'map') renderMap(); if ($('side').open) panel(); }
+function renderAll() { relAll(); home(); renderTree(); renderPeople(); renderGio(); renderDinh(); if (view === 'map') renderMap(); if ($('side').open) panel(); }
 async function refresh() { await loadAll(); renderAll(); }
 const pickTree = e => { const c = e.target.closest('.p'); if (c) { selected = c.dataset.id; panel(); markSel(); } };
 $('tree').addEventListener('click', pickTree);

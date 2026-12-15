@@ -220,6 +220,7 @@ const _IC = {
   search: '<circle cx="11" cy="11" r="7"/><path fill="none" d="M16.5 16.5L21 21"/>',
   gear: '<circle cx="12" cy="12" r="3.6"/><path fill="none" d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4" fill="var(--card)"/>',
+  link: '<circle cx="7" cy="12" r="3.6"/><circle cx="17" cy="12" r="3.6"/><path fill="none" d="M10.6 12h2.8"/>',
   login: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path fill="none" d="M10 8l-4 4 4 4M6 12h10"/>'
 };
 const ic = (n, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="var(--tint)" stroke="var(--blue)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_IC[n]}</svg>`;
