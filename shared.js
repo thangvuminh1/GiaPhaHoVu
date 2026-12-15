@@ -85,6 +85,13 @@ const yrs = m => {
 // Cột mới (death_year, dinh): chỉ gửi lên khi CSDL đã có cột, để bản chưa chạy update-dinh.sql vẫn lưu được các trường cũ
 const hasCol = c => !S.M.length || c in S.M[0];
 const NEED_SQL = 'Cơ sở dữ liệu chưa có cột mới. Mở Supabase → SQL Editor, chạy lệnh trong file update-dinh.sql rồi thử lại.';
+const NEED_SQL_APPROVAL = 'Chưa có bảng thông báo / đề xuất thành viên. Mở Supabase → SQL Editor, chạy lệnh trong file update-approval.sql rồi thử lại.';
+// Như run() nhưng báo lỗi dễ hiểu khi chưa chạy update-approval.sql
+async function runA(p) {
+  const { data, error } = await p;
+  if (error) { alert(/does not exist|schema cache|relation/i.test(error.message) ? NEED_SQL_APPROVAL : 'Lỗi: ' + error.message); throw error; }
+  return data;
+}
 const NEED_SQL_ORD = 'Chưa có cột thứ tự. Mở Supabase → SQL Editor, chạy lệnh trong file update-order.sql rồi thử lại.';
 // Năm sinh khi chỉ biết năm: bỏ trống được; nếu đã có ngày sinh đầy đủ thì năm lấy từ ngày đó
 function readBirthYear(raw, birthIso) {

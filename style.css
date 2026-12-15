@@ -211,3 +211,19 @@ label.chk input{width:auto;margin:0}
 .relres h3{font:700 20px 'Noto Serif',serif;color:var(--blue);margin:0 0 10px}
 .relres p{margin:6px 0}
 @media (prefers-color-scheme:dark){.relres h3{color:var(--amber)}}
+
+/* Thông báo của admin + đề xuất chờ duyệt */
+#notices:not(:empty){margin-bottom:16px}
+.notice{background:var(--card);border-radius:18px;padding:12px 16px;box-shadow:var(--sh);border:1px solid var(--line);border-left:5px solid var(--amber)}
+.notice.pin{border-left-color:var(--blue)}
+.notice b{display:block;font-weight:600;color:var(--ink)}
+.notice small{color:var(--mute);font-size:12px}
+.notice p{margin:8px 0 0;word-break:break-word}
+.nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--amber);color:#3a2600;font-size:12px;font-weight:700;line-height:20px;text-align:center}
+.st{font-size:12px;font-weight:600;padding:2px 10px;border-radius:10px;white-space:nowrap;align-self:flex-start}
+.st.pending{background:var(--amber);color:#3a2600}
+.st.approved{background:var(--green);color:#fff}
+.st.rejected{background:var(--danger);color:#fff}
+@media (prefers-color-scheme:dark){.st.approved{color:#0b2a1c}.st.rejected{color:#3a0a0a}}
+.req-card{background:var(--card);border-radius:18px;padding:14px 16px;box-shadow:var(--sh);border:1px solid var(--line)}
+.req-card p{margin:6px 0}

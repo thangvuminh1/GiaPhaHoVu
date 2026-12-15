@@ -25,13 +25,47 @@
 <dialog id="acct">
   <h2>Tài khoản</h2>
   <p id="who" class="mute"></p>
-  <div class="row"><a id="adminLink" class="btn primary" href="admin.html" hidden>Trang quản trị</a><button id="addRoot" hidden>Thêm tổ tiên</button><button id="logout" hidden>Đăng xuất</button><button id="acctClose">Đóng</button></div>
+  <div class="row"><a id="adminLink" class="btn primary" href="admin.html" hidden>Trang quản trị</a><button id="addRoot" hidden>Thêm tổ tiên</button><button id="reqOpen" class="primary" hidden>Đề xuất thêm thành viên</button><button id="logout" hidden>Đăng xuất</button><button id="acctClose">Đóng</button></div>
+</dialog>
+<dialog id="req">
+  <h2>Đề xuất thêm thành viên</h2>
+  <p class="mute">Không cần đăng nhập. Đề xuất của bạn sẽ được quản trị viên kiểm tra, được duyệt mới hiện lên cây.</p>
+  <form id="rf">
+    <label>Người đã có trên cây mà thành viên mới có quan hệ với</label>
+    <div id="rRel" class="relpick" style="margin-top:6px"></div>
+    <label class="chk"><input type="radio" name="kind" value="child" checked> Là con của người này</label>
+    <label class="chk"><input type="radio" name="kind" value="spouse"> Là vợ/chồng của người này</label>
+    <label class="chk"><input type="radio" name="kind" value="other"> Quan hệ khác (ghi rõ ở phần ghi chú)</label>
+    <label>Họ và tên<input name="full_name" required maxlength="120"></label>
+    <label>Tên húy / tên tự<input name="alias_name" maxlength="120"></label>
+    <div class="g2">
+      <label>Giới tính<select name="gender"><option value="male">Nam</option><option value="female">Nữ</option></select></label>
+      <label>Đời thứ (nếu biết)<input name="generation" type="number" min="1"></label>
+      <label>Ngày sinh<input name="birth_date" type="date"></label>
+      <label>Ngày mất<input name="death_date" type="date"></label>
+    </div>
+    <label>Năm sinh (nếu chỉ biết năm)<input name="birth_year" type="number" inputmode="numeric" min="1000" max="2100" placeholder="VD: 1950"></label>
+    <label>Năm mất (nếu chỉ biết năm)<input name="death_year" type="number" inputmode="numeric" min="1000" max="2100" placeholder="VD: 1975"></label>
+    <label>Ngày giỗ theo âm lịch (nếu có)<input name="death_lunar" placeholder="VD: 15/08 hoặc 15/08/1990"><span class="hint" id="rhl"></span></label>
+    <label class="chk"><input type="checkbox" name="deceased"> Đã mất, chưa rõ năm mất lẫn ngày giỗ</label>
+    <label>Tiểu sử<textarea name="bio" rows="3"></textarea></label>
+    <label>Ghi chú cho quản trị viên (VD: là con của bà vợ thứ mấy)<textarea name="note" rows="2" maxlength="500"></textarea></label>
+    <div style="border-top:1px solid var(--line);margin-top:14px"></div>
+    <label>Tên của bạn (người gửi đề xuất)<input name="sender" id="rSender" maxlength="80" placeholder="VD: Vũ Văn An, con ông…"></label>
+    <label>Số điện thoại / Zalo / email để quản trị viên liên hệ xác minh (không bắt buộc)<input name="contact" maxlength="120"></label>
+    <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <p id="rMsg" class="hint"></p>
+    <div class="row"><button class="primary" type="submit" id="rSend">Gửi đề xuất</button><button type="button" id="rClose">Đóng</button></div>
+  </form>
+  <h3 class="sec" id="myReqsH">Đề xuất của tôi</h3>
+  <div class="list" id="myReqs"></div>
 </dialog>
 <dialog id="side" class="sheetdlg"><div class="dlg-in" id="sideBody"></div></dialog>
 
 <main id="app" hidden>
   <section id="v-home" class="sheet">
     <div class="stats" id="stats"></div>
+    <div id="notices"></div>
     <div class="tiles" id="tiles"></div>
     <div id="nextGio"></div>
   </section>
@@ -118,9 +152,9 @@ function home() {
   const gios = S.M.filter(m => !m.hide_gio).map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
   $('stats').innerHTML = `<div class="stat"><b>${S.M.length}</b>thành viên</div><div class="stat"><b>${Math.max(0, ...S.M.map(m => m.generation || 0))}</b>đời</div><div class="stat"><b>${gios.filter(x => x.g.days <= 30).length}</b>giỗ trong 30 ngày</div>`;
   const tile = (id, icon, label, href) => `<${href ? `a href="${href}"` : `button id="${id}"`} class="tile"><span class="ic">${ic(icon, 32)}</span>${label}</${href ? 'a' : 'button'}>`;
-  $('tiles').innerHTML = tile('tTree', 'tree', 'Cây phả hệ') + tile('tPeople', 'people', 'Thành viên') + tile('tRel', 'link', 'Mối quan hệ') + tile('tGio', 'cal', 'Ngày giỗ') + tile('tMap', 'pin', 'Bản đồ mộ phần') + tile('tDinh', 'user', 'Suất đinh') +
+  $('tiles').innerHTML = tile('tTree', 'tree', 'Cây phả hệ') + tile('tPeople', 'people', 'Thành viên') + tile('tRel', 'link', 'Mối quan hệ') + tile('tGio', 'cal', 'Ngày giỗ') + tile('tMap', 'pin', 'Bản đồ mộ phần') + tile('tDinh', 'user', 'Suất đinh') + (canEdit() ? '' : tile('tReq', 'people', 'Đề xuất thêm thành viên')) +
     (S.role === 'admin' ? tile('', 'gear', 'Quản trị', 'admin.html') : tile('tAcc', 'user', S.user ? 'Tài khoản' : 'Đăng nhập'));
-  $('tTree').onclick = () => go('tree'); $('tPeople').onclick = () => go('people'); $('tRel').onclick = () => go('rel'); $('tGio').onclick = () => go('gio'); $('tMap').onclick = () => go('map'); $('tDinh').onclick = () => go('dinh');
+  $('tTree').onclick = () => go('tree'); $('tPeople').onclick = () => go('people'); $('tRel').onclick = () => go('rel'); $('tGio').onclick = () => go('gio'); $('tMap').onclick = () => go('map'); $('tDinh').onclick = () => go('dinh'); if ($('tReq')) $('tReq').onclick = () => openReq();
   if ($('tAcc')) $('tAcc').onclick = openAccount;
   const n = gios[0];
   $('nextGio').innerHTML = n ? `<div class="amber">${ic('cal', 30)}<div><b>Giỗ sắp tới: ${esc(n.m.full_name)}</b>
@@ -579,7 +613,7 @@ function profile(m) {
     ${isDinh(m) ? line('Suất đinh', 'Có') : ''}
     ${g ? line('Ngày giỗ', `<b>${p2(g.ld)}/${p2(g.lm)} âm lịch</b> · sắp tới ${solarText(g.date)} dương lịch`) : ''}
     ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}</div>
-    <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_rel">Mối quan hệ</button><button id="b_close">Đóng</button></div>`;
+    <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_rel">Mối quan hệ</button><button id="b_req">Đề xuất thêm người thân</button><button id="b_close">Đóng</button></div>`;
 }
 // Đổi thứ tự vợ/chồng (Vợ 1, 2, 3 trên cây) bằng nút ↑ ↓; lưu vào marriages.ord
 function ordBox(m) {
@@ -686,6 +720,7 @@ function panel() {
   $('b_branch').onclick = () => { const id = m.id; dlg.close(); focusOn(id); };
   $('b_rel').onclick = () => { const id = m.id; dlg.close(); REL.a = id; REL.b = null; REL.qb = ''; relAll(); go('rel'); };
   if ($('b_close')) $('b_close').onclick = () => dlg.close();
+  if ($('b_req')) $('b_req').onclick = () => { const id = m.id; dlg.close(); openReq(id); };
   if (!dlg.open) dlg.showModal();
 }
 $('side').addEventListener('click', e => { if (e.target === $('side')) $('side').close(); });
@@ -781,11 +816,108 @@ $('addRoot').onclick = async () => {
   $('acct').close(); selected = m.id; await refresh();
 };
 
+// ---------- Thông báo của admin (Trang chủ) ----------
+let noticeLimit = 3;
+async function loadNotices() {
+  const box = $('notices');
+  const { data, error } = await sb.from('announcements').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(30);
+  let html = '';
+  if (S.role === 'admin') {   // admin: nhắc có đề xuất chờ duyệt
+    const { count, error: e2 } = await sb.from('member_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+    if (!e2 && count) html += `<a class="amber" href="admin.html#req" style="text-decoration:none;margin-top:0;margin-bottom:14px">${ic('people', 30)}<div><b>Có ${count} đề xuất thành viên chờ duyệt</b><small>Bấm để mở trang quản trị</small></div></a>`;
+  }
+  if (!error && data && data.length) {   // chưa chạy update-approval.sql thì không hiện gì, không báo lỗi
+    html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
+      + (data.length > noticeLimit ? `<div class="row"><button id="noticeMore">Xem thêm (${data.length - noticeLimit})</button></div>` : '');
+  }
+  box.innerHTML = html;
+  if ($('noticeMore')) $('noticeMore').onclick = () => { noticeLimit += 5; loadNotices(); };
+}
+
+// ---------- Đề xuất thêm thành viên (người dùng "Chỉ xem", chờ admin duyệt) ----------
+const R = { rel: null, q: '' };
+const ST_TXT = { pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Bị từ chối' };
+function renderRPick() {
+  const box = $('rRel'), m = R.rel && get(R.rel);
+  if (R.rel && !m) R.rel = null;
+  if (m) { box.innerHTML = `<div class="drow"><div class="rc">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span></div><button class="dbtn" type="button" data-rclr>Đổi</button></div>`; return; }
+  box.innerHTML = `<div class="search"><input type="search" id="rq" placeholder="Gõ tên người đã có trên cây, không cần dấu" value="${esc(R.q)}"></div><div class="list" id="rres"></div>`;
+  renderRRes();
+}
+function renderRRes() {
+  const el = $('rres'); if (!el) return;
+  const k = norm(R.q), all = k ? searchMembers(S.M.slice().sort(dinhSort), R.q) : [], c = all.slice(0, 12);
+  el.innerHTML = c.map(m => `<button class="rc" type="button" data-rpick="${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span></button>`).join('')
+    + (all.length > c.length ? `<p class="mute">Còn ${all.length - c.length} người nữa, gõ thêm họ hoặc tên đệm để lọc.</p>` : '')
+    || (k ? '<p class="mute">Không tìm thấy.</p>' : '');
+}
+async function loadMyReqs() {
+  const el = $('myReqs'); $('myReqsH').hidden = !S.user;
+  if (!S.user) { el.innerHTML = ''; return; }
+  const { data, error } = await sb.from('member_requests').select('*').eq('requested_by', S.user.id).order('created_at', { ascending: false }).limit(20);
+  if (error) { el.innerHTML = ''; return; }
+  el.innerHTML = data.map(r => `<div class="rc" style="align-items:flex-start"><span class="t"><b>${esc(r.data?.full_name)}</b>
+    <small>${new Date(r.created_at).toLocaleDateString('vi-VN')}${r.review_note ? ' · Lý do: ' + esc(r.review_note) : ''}</small></span>
+    <span class="st ${r.status}">${ST_TXT[r.status]}</span>${r.status === 'pending' ? `<button class="danger" type="button" data-rwd="${r.id}">Rút lại</button>` : ''}</div>`).join('')
+    || '<p class="mute">Bạn chưa gửi đề xuất nào.</p>';
+}
+function openReq(relId) {
+  $('acct').close();
+  R.rel = relId || null; R.q = '';
+  $('rf').reset(); $('rMsg').textContent = ''; $('rhl').textContent = '';
+  $('rSender').required = !S.user;   // khách chưa đăng nhập cần cho biết tên
+  try { if (!S.user) { const s = JSON.parse(localStorage.getItem('gp_sender') || 'null'); if (s) { $('rf').sender.value = s.n || ''; $('rf').contact.value = s.c || ''; } } } catch (e) {}
+  renderRPick(); loadMyReqs(); $('req').showModal();
+}
+$('reqOpen').onclick = () => openReq();
+$('rClose').onclick = () => $('req').close();
+$('rRel').addEventListener('click', e => {
+  const p = e.target.closest('[data-rpick]');
+  if (p) { R.rel = p.dataset.rpick; R.q = ''; renderRPick(); }
+  else if (e.target.closest('[data-rclr]')) { R.rel = null; renderRPick(); $('rq')?.focus(); }
+});
+$('rRel').addEventListener('input', e => { if (e.target.id === 'rq') { R.q = e.target.value; renderRRes(); } });
+$('rf').death_lunar.oninput = () => $('rhl').textContent = lunarHint($('rf').death_lunar.value);
+$('myReqs').onclick = async e => {
+  const b = e.target.closest('[data-rwd]'); if (!b || !confirm('Rút lại đề xuất này?')) return;
+  await runA(sb.from('member_requests').delete().eq('id', b.dataset.rwd)); loadMyReqs();
+};
+$('rf').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, msg = $('rMsg');
+  if (f.website.value) { f.reset(); return; }   // ô ẩn dành cho bot: người thật không điền
+  let last = 0; try { last = +localStorage.getItem('gp_reqlast') || 0; } catch (e) {}
+  if (Date.now() - last < 30000) return alert('Bạn vừa gửi một đề xuất. Vui lòng đợi ít giây rồi gửi tiếp.');
+  if (!S.user && !f.sender.value.trim()) return alert('Vui lòng nhập tên của bạn để quản trị viên biết ai gửi đề xuất.');
+  if (!R.rel || !get(R.rel)) return alert('Hãy chọn một người đã có trên cây mà thành viên mới có quan hệ với.');
+  const lu = f.death_lunar.value.trim(), lp = lu ? parseLunar(lu) : null;
+  if (lu && !lp) return alert('Ngày âm lịch chưa đúng. Nhập dạng 15/08 hoặc 15/08/1990.');
+  const by = readBirthYear(f.birth_year.value, f.birth_date.value); if (by.err) return alert(by.err);
+  const dy = readDeathYear(f.death_year.value, f.birth_date.value || by.y, f.death_date.value); if (dy.err) return alert(dy.err);
+  const data = { full_name: f.full_name.value.trim(), alias_name: f.alias_name.value.trim() || null, gender: f.gender.value, generation: +f.generation.value || null,
+    birth_date: f.birth_date.value || null, birth_year: by.y, death_date: f.death_date.value || null, death_year: dy.y,
+    death_lunar: lp ? lunarStr(lp) : null, deceased: f.deceased.checked, bio: f.bio.value.trim() || null };
+  if (!data.full_name) return;
+  const btn = $('rSend'); btn.disabled = true;
+  try {
+    await runA(sb.from('member_requests').insert({ requested_by: S.user?.id || null, requester_email: S.user?.email || null,
+      requester_name: f.sender.value.trim() || null, requester_contact: f.contact.value.trim() || null,
+      data, rel_kind: f.kind.value, rel_id: R.rel, note: f.note.value.trim() || null }));
+    try { localStorage.setItem('gp_reqlast', String(Date.now())); if (!S.user) localStorage.setItem('gp_sender', JSON.stringify({ n: f.sender.value.trim(), c: f.contact.value.trim() })); } catch (e) {}
+    const keep = { n: f.sender.value, c: f.contact.value };
+    f.reset(); f.sender.value = keep.n; f.contact.value = keep.c; R.rel = null; R.q = ''; $('rhl').textContent = ''; renderRPick();
+    msg.textContent = S.user ? 'Đã gửi đề xuất. Quản trị viên sẽ xem xét, bạn theo dõi kết quả ở danh sách bên dưới.' : 'Đã gửi đề xuất. Cảm ơn bạn! Quản trị viên sẽ xem xét và đưa lên cây nếu thông tin đúng.';
+    loadMyReqs();
+  } finally { btn.disabled = false; }
+};
+
 start(async () => {
   $('accBtn').hidden = !S.user;
   $('addRoot').hidden = !canEdit();
   $('adminLink').hidden = S.role !== 'admin';
+  $('reqOpen').hidden = !(S.user && !canEdit());   // admin/biên tập thêm trực tiếp, chỉ người "Chỉ xem" cần đề xuất
   await loadAll(); renderAll(); go(view);
+  loadNotices();
 }, null, true);
 </script>
 </body>
