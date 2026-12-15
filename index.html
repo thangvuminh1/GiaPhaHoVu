@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VŨ TỘC GIA PHẢ KÝ</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<div class="hero">
+  <div class="hero-top">
+    <h1>Vũ Gia Phả Thế Hệ Đồ</h1>
+    <button id="loginBtn" class="round" aria-label="Đăng nhập" hidden></button>
+    <button id="accBtn" class="round" aria-label="Tài khoản" hidden></button>
+  </div>
+  <p class="sub" id="today"></p>
+</div>
+
+<dialog id="login"></dialog>
+<dialog id="acct">
+  <h2>Tài khoản</h2>
+  <p id="who" class="mute"></p>
+  <div class="row"><a id="adminLink" class="btn primary" href="admin.html" hidden>Trang quản trị</a><button id="addRoot" hidden>Thêm tổ tiên</button><button id="logout" hidden>Đăng xuất</button><button id="acctClose">Đóng</button></div>
+</dialog>
+<dialog id="side" class="sheetdlg"><div class="dlg-in" id="sideBody"></div></dialog>
+
+<main id="app" hidden>
+  <section id="v-home" class="sheet">
+    <div class="stats" id="stats"></div>
+    <div class="tiles" id="tiles"></div>
+    <div id="nextGio"></div>
+  </section>
+  <div id="v-tree" class="treebox" hidden><div class="tools" id="treeTools"></div><ul class="tree" id="tree"></ul><div id="empty" hidden>Chưa có thành viên nào.</div></div>
+  <section id="v-people" class="sheet" hidden>
+    <div class="search"><span id="sIc"></span><input id="q" type="search" placeholder="Tìm tên, không cần dấu"></div>
+    <div class="list" id="plist"></div>
+  </section>
+  <section id="v-map" class="sheet" hidden>
+    <h2>Bản đồ mộ phần</h2>
+    <div id="map"></div>
+    <p class="mute" id="mapNote"></p>
+    <div class="list" id="mlist"></div>
+  </section>
+  <section id="v-gio" class="sheet" hidden>
+    <h2>Ngày giỗ theo âm lịch</h2>
+    <div class="list" id="glist"></div>
+    <div id="ghid"></div>
+  </section>
+  <section id="v-dinh" class="sheet" hidden>
+    <h2>Suất đinh</h2>
+    <div id="dsum"></div>
+    <div class="list" id="dlist"></div>
+    <div id="dtools" hidden>
+      <div id="dout"></div>
+      <h3 class="sec">Thêm người vào danh sách</h3>
+      <div class="search"><input id="dq" type="search" placeholder="Tìm tên người muốn thêm"></div>
+      <div class="list" id="dadd"></div>
+    </div>
+  </section>
+</main>
+
+<div class="bar" id="bar">
+  <button data-v="home">__home__Trang chủ</button>
+  <button data-v="tree">__tree__Cây</button>
+  <span class="gap"></span>
+  <button data-v="gio">__cal__Ngày giỗ</button>
+  <button id="navAcc">__user__Tài khoản</button>
+</div>
+<div class="barwrap"><button class="fab" id="fab" aria-label="Tìm kiếm">__search__</button></div>
+
+<script src="config.js"></script>
+<script src="lunar.js"></script>
+<script src="shared.js"></script>
+<script>
+// Gắn biểu tượng vào thanh dưới
+document.getElementById('bar').innerHTML = document.getElementById('bar').innerHTML.replace(/__(\w+)__/g, (_, n) => ic(n, 22));
+document.querySelector('.barwrap').innerHTML = document.querySelector('.barwrap').innerHTML.replace(/__(\w+)__/g, (_, n) => ic(n, 26));
+$('sIc').innerHTML = ic('search', 20);
+$('loginBtn').innerHTML = ic('login', 22);
+$('accBtn').innerHTML = ic('user', 22);
+
+let selected = null, view = 'home';
+const T0 = new Date();
+{ const [ld, lm, ly] = solarToLunar(T0.getDate(), T0.getMonth() + 1, T0.getFullYear());
+  $('today').textContent = `Hôm nay ${solarText(T0)} dương lịch · ${p2(ld)}/${p2(lm)} âm lịch, năm ${canChi(ly)}`; }
+
+function go(v) {
+  view = v;
+  ['home', 'tree', 'people', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== v);
+  document.querySelectorAll('#bar [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'people') $('q').focus();
+  if (v === 'map') renderMap();
+  window.scrollTo(0, 0);
+  if (v === 'tree') requestAnimationFrame(() => centerTree());
+}
+document.querySelectorAll('#bar [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+$('fab').onclick = () => go('people');
+const openAccount = () => S.user ? $('acct').showModal() : $('login').showModal();
+$('navAcc').onclick = openAccount;
+$('accBtn').onclick = () => $('acct').showModal();
+$('acctClose').onclick = () => $('acct').close();
+
+// ---------- Trang chủ ----------
+function home() {
+  const gios = S.M.filter(m => !m.hide_gio).map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
+  $('stats').innerHTML = `<div class="stat"><b>${S.M.length}</b>thành viên</div><div class="stat"><b>${Math.max(0, ...S.M.map(m => m.generation || 0))}</b>đời</div><div class="stat"><b>${gios.filter(x => x.g.days <= 30).length}</b>giỗ trong 30 ngày</div>`;
+  const tile = (id, icon, label, href) => `<${href ? `a href="${href}"` : `button id="${id}"`} class="tile"><span class="ic">${ic(icon, 32)}</span>${label}</${href ? 'a' : 'button'}>`;
+  $('tiles').innerHTML = tile('tTree', 'tree', 'Cây phả hệ') + tile('tPeople', 'people', 'Thành viên') + tile('tGio', 'cal', 'Ngày giỗ') + tile('tMap', 'pin', 'Bản đồ mộ phần') + tile('tDinh', 'user', 'Suất đinh') +
+    (S.role === 'admin' ? tile('', 'gear', 'Quản trị', 'admin.html') : tile('tAcc', 'user', S.user ? 'Tài khoản' : 'Đăng nhập'));
+  $('tTree').onclick = () => go('tree'); $('tPeople').onclick = () => go('people'); $('tGio').onclick = () => go('gio'); $('tMap').onclick = () => go('map'); $('tDinh').onclick = () => go('dinh');
+  if ($('tAcc')) $('tAcc').onclick = openAccount;
+  const n = gios[0];
+  $('nextGio').innerHTML = n ? `<div class="amber">${ic('cal', 30)}<div><b>Giỗ sắp tới: ${esc(n.m.full_name)}</b>
+    <small>${p2(n.g.ld)}/${p2(n.g.lm)} âm lịch · ${solarText(n.g.date)} dương lịch · ${n.g.days === 0 ? 'hôm nay' : 'còn ' + n.g.days + ' ngày'}</small></div>${canEdit() ? `<button type="button" class="gx" id="gioHide" aria-label="Ẩn thông báo giỗ của ${esc(n.m.full_name)}" title="Ẩn giỗ của người này">×</button>` : ''}</div>` : '';
+  if ($('gioHide')) $('gioHide').onclick = () => setHideGio(n.m.id, true);
+}
+
+// ---------- Cây ----------
+function card(m) {
+  return `<div class="p ${m.gender === 'female' ? 'f' : ''} ${isDead(m) ? 'dead' : ''} ${selected === m.id ? 'sel' : ''}" data-id="${m.id}" tabindex="0" role="button">
+    ${avatarHTML(m, 46)}<b>${esc(m.full_name)}</b><small>${m.generation ? `Đời ${m.generation}` : ''}${yrs(m) ? ` · ${yrs(m)}` : ''}</small></div>`;
+}
+// Trạng thái cây: nhánh thu gọn, chế độ xem nhánh một người
+let collapsed = new Set(), collapsedF = new Set(), collapseDepth = null, treeInit = false, focusId = null, F = null;
+const csOf = () => focusId ? collapsedF : collapsed;
+function countDesc(id, seen = new Set()) {
+  let n = 0;
+  for (const k of kidsOf(id)) {
+    if (seen.has(k) || (treeMode === 'male' && get(k)?.gender === 'female')) continue;
+    seen.add(k); n += 1 + (treeMode === 'male' ? 0 : spousesOf(k).length) + countDesc(k, seen);
+  }
+  return n;
+}
+// Người "neo" trên cây: người sinh ra trong họ (nếu là dâu/rể thì lấy vợ/chồng)
+const anchorOf = id => { const m = get(id); return m && marriedIn(m) ? (spousesOf(id).find(s => parentsOf(s).length) || id) : id; };
+// Đường từ một người lên tổ tiên: tập các id cần giữ, tổ tiên trên cùng, độ sâu của người neo
+function pathOf(id) {
+  const a = anchorOf(id), set = new Set([a, ...spousesOf(a)]); let cur = a, depth = 0;
+  for (let i = 0; i < 80; i++) {
+    const ps = parentsOf(cur); if (!ps.length) break;
+    ps.forEach(p => { set.add(p); spousesOf(p).forEach(s => set.add(s)); });
+    cur = ps.find(p => parentsOf(p).length) ?? ps[0]; depth++;
+  }
+  return { set, top: cur, depth, anchor: a };
+}
+// Nhiều vợ/chồng: chia con theo người đã sinh ra chúng (mẹ nếu chồng có nhiều vợ). Thứ tự 1, 2, 3 theo cột ord của bảng marriages (nếu có), không thì theo ngày sinh con đầu / ngày sinh người vợ.
+function spouseGroups(id) {
+  const groups = [...new Set(spousesOf(id))].map(get).filter(Boolean).map(s => {
+    const r = S.MR.find(r => (r.spouse1_id === id && r.spouse2_id === s.id) || (r.spouse2_id === id && r.spouse1_id === s.id));
+    return { s, ord: r && r.ord != null ? +r.ord : null, kids: [] };
+  });
+  const none = [];
+  kidsOf(id).forEach(k => {
+    const ps = parentsOf(k), g = groups.find(g => ps.includes(g.s.id));
+    (g ? g.kids : none).push(k);
+  });
+  const bk = p => p && (p.birth_date || p.birth_year) ? bkey(p) : null;
+  const key = g => (g.kids.length ? bk(get(g.kids[0])) : null) || bk(g.s) || '9';
+  groups.sort((x, y) => (x.ord ?? 1e9) - (y.ord ?? 1e9) || key(x).localeCompare(key(y)));
+  return { groups, none };
+}
+function node(id, seen, d) {
+  const m = get(id); seen.add(id);
+  const spAll = spousesOf(id).map(get).filter(Boolean); spAll.forEach(s => seen.add(s.id));
+  const sp = treeMode === 'male' ? [] : spAll;   // chế độ chỉ nam: không vẽ vợ/chồng
+  let kids = kidsOf(id).filter(k => !seen.has(k));
+  if (treeMode === 'male') kids = kids.filter(k => get(k)?.gender !== 'female');
+  // Ở chế độ xem nhánh: tổ tiên của người được chọn chỉ giữ đúng nhánh dẫn tới người đó
+  const anc = !!F && F.set.has(id) && id !== F.anchor && !spAll.some(s => s.id === F.anchor);
+  if (anc) kids = kids.filter(k => F.set.has(k));
+  if (!anc && kids.length && collapseDepth != null && d - (F ? F.depth : 0) >= collapseDepth) csOf().add(id);
+  const isC = !anc && kids.length > 0 && csOf().has(id);
+  const tg = kids.length && !anc ? `<button type="button" class="tg ${isC ? 'cl' : ''}" data-tg="${id}" aria-expanded="${!isC}" aria-label="${isC ? 'Mở' : 'Thu gọn'} nhánh">${isC ? '+' + countDesc(id) : '−'}</button>` : '';
+  if (sp.length < 2)   // 0 hoặc 1 vợ/chồng: hiển thị cạnh nhau như cũ
+    return `<li class="${isC ? 'cl' : ''}"><div class="unit">${card(m)}${sp.map(card).join('')}${tg}</div>${kids.length && !isC ? `<ul>${kids.map(k => node(k, seen, d + 1)).join('')}</ul>` : ''}</li>`;
+  // Nhiều vợ/chồng: chồng và các vợ cùng một hàng (cùng đời), con nối xuống đúng người mẹ
+  const female = m.gender === 'female', lab = female ? 'Chồng' : 'Vợ', ok = new Set(kids);
+  const { groups, none } = spouseGroups(id);
+  const cols = groups.map((g, i) => ({ card: card(g.s), pill: `<span class="ord">${lab} ${i + 1}</span>`, kids: g.kids.filter(k => ok.has(k)) }));
+  const nk = none.filter(k => ok.has(k));
+  if (nk.length) cols.push({ card: `<div class="nm">Chưa rõ ${female ? 'cha' : 'mẹ'}</div>`, pill: '', kids: nk, nm: true });
+  const kidsUl = ks => ks.length && !isC ? `<ul>${ks.map(k => node(k, seen, d + 1)).join('')}</ul>` : '';
+  const col = (c, pos) => `<div class="wf"><div class="cw ${pos}${c.nm ? ' nmw' : ''}">${c.card}${c.pill}</div>${kidsUl(c.kids)}</div>`;
+  return `<li class="${isC ? 'cl' : ''}"><div class="fam"><div class="wf"><div class="cw f">${card(m)}${tg}</div></div>${cols.map((c, i) => col(c, i === cols.length - 1 ? 'l' : 'm')).join('')}</div></li>`;
+}
+// ---------- Chế độ hiển thị: chỉ nam (mặc định) / đầy đủ thành viên (nhớ lựa chọn trên máy) ----------
+let treeMode = 'male';
+try { if (localStorage.getItem('gp_treemode') === 'all') treeMode = 'all'; } catch (e) {}
+function setTreeMode(m) {
+  treeMode = m;
+  try { localStorage.setItem('gp_treemode', m); } catch (e) {}
+  renderTree();
+}
+// ---------- Nền cây: đậm / mờ / tắt (nhớ lựa chọn trên máy) ----------
+const BG_MODES = [['full', 'Nền: Đậm'], ['blur', 'Nền: Mờ'], ['off', 'Nền: Tắt']];
+let treeBg = 'full';
+try { const v = localStorage.getItem('gp_treebg'); if (BG_MODES.some(m => m[0] === v)) treeBg = v; } catch (e) {}
+function applyTreeBg() {
+  const b = $('v-tree');
+  b.classList.toggle('bg-blur', treeBg === 'blur');
+  b.classList.toggle('bg-off', treeBg === 'off');
+}
+applyTreeBg();
+// Đưa khung nhìn về nơi có nhánh (gốc cây, hoặc người đang xem nhánh) để không bị thấy khoảng trống
+function centerTree(smooth, mode, scope) {   // scope: chỉ xét các thẻ trong một nhánh (li) khi mode = 'last'
+  const box = $('v-tree'); if (box.hidden) return;
+  const tr = $('tree'), b = box.getBoundingClientRect();
+  let r, top;
+  if (mode === 'last') {   // hàng cuối của cây (đời thấp nhất): chọn thẻ nằm giữa hàng đó để rơi đúng vào một người
+    const cs = [...(scope || tr).querySelectorAll('.p')].map(c => c.getBoundingClientRect()); if (!cs.length) return;
+    const low = Math.max(...cs.map(q => q.top)), row = cs.filter(q => q.top >= low - 12).sort((p, q) => p.left - q.left);
+    r = row[Math.floor(row.length / 2)];
+    top = scope ? box.scrollTop + (r.top + r.height / 2) - (b.top + b.height / 2) : box.scrollHeight;
+  } else {
+    const el = focusId && F ? tr.querySelector(`.p[data-id="${F.anchor}"]`) : tr.querySelector(':scope > li .unit, :scope > li .fam');
+    if (!el) return;
+    r = el.getBoundingClientRect();
+    top = focusId ? box.scrollTop + (r.top + r.height / 2) - (b.top + b.height / 2) : 0;
+  }
+  const left = box.scrollLeft + (r.left + r.width / 2) - (b.left + b.width / 2);
+  box.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+}
+// ---------- Kéo để di chuyển & thu phóng cây ----------
+let zoom = 1;
+const ZMIN = .3, ZMAX = 1.6;
+function setZoom(z, cx, cy) {   // cx, cy: điểm giữ cố định, tính từ góc khung cây (mặc định: tâm khung)
+  const box = $('v-tree'), tr = $('tree');
+  z = Math.min(ZMAX, Math.max(ZMIN, Math.round(z * 100) / 100));
+  if (z === zoom) return;
+  const r = box.getBoundingClientRect();
+  if (cx == null) { cx = r.width / 2; cy = r.height / 2; }
+  const px = (box.scrollLeft + cx - tr.offsetLeft) / zoom, py = (box.scrollTop + cy - tr.offsetTop) / zoom;
+  zoom = z; tr.style.zoom = z;
+  box.scrollLeft = px * z + tr.offsetLeft - cx; box.scrollTop = py * z + tr.offsetTop - cy;
+  if ($('tZ1')) $('tZ1').textContent = Math.round(z * 100) + '%';
+}
+{
+  const box = $('v-tree');
+  let drag = null, lastDrag = 0, pin = null;
+  // Chuột: nhấn giữ và kéo; kéo xong không bị tính là bấm vào thẻ
+  box.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('.tools')) return;
+    drag = { x: e.clientX, y: e.clientY, sl: box.scrollLeft, st: box.scrollTop, wy: window.scrollY, on: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on && Math.hypot(dx, dy) > 5) { drag.on = true; box.classList.add('drag'); }
+    if (drag.on) { box.scrollLeft = drag.sl - dx; box.scrollTop = drag.st - dy; window.scrollTo(window.scrollX, drag.wy - dy); }
+  });
+  const endDrag = () => { if (drag?.on) lastDrag = performance.now(); box.classList.remove('drag'); drag = null; };
+  window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
+  box.addEventListener('click', e => { if (performance.now() - lastDrag < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
+  // Ctrl/⌘ + lăn chuột, hoặc chụm 2 ngón trên touchpad
+  box.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    setZoom(zoom * Math.exp(-e.deltaY * .002), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  // Điện thoại: 1 ngón cuộn như cũ, 2 ngón chụm để phóng to/thu nhỏ
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  box.addEventListener('touchstart', e => { if (e.touches.length === 2) pin = { d: dist(e.touches), z: zoom }; }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!pin || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect(), t = e.touches;
+    setZoom(pin.z * dist(t) / pin.d, (t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top);
+  }, { passive: false });
+  box.addEventListener('touchend', e => { if (e.touches.length < 2) pin = null; });
+}
+function renderTools() {
+  const zb = `<span class="zbox" style="display:inline-flex;gap:4px;align-items:center"><button id="tZo" class="zb" aria-label="Thu nhỏ">−</button><button id="tZ1" class="zb" aria-label="Về 100%">${Math.round(zoom * 100)}%</button><button id="tZi" class="zb" aria-label="Phóng to">+</button></span>`;
+  const bgLabel = BG_MODES.find(m => m[0] === treeBg)[1];
+  const modeLabel = treeMode === 'male' ? 'Hiển thị: Chỉ nam' : 'Hiển thị: Đầy đủ';
+  const count = treeMode === 'male' ? `${$('tree').querySelectorAll('.p').length} nam` : `${S.M.length} thành viên`;
+  const common = `<button id="tMode" aria-label="Đổi chế độ hiển thị">${modeLabel}</button><button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><button id="tRoot">Về gốc</button>${zb}<button id="tBg" aria-label="Đổi kiểu nền cây">${bgLabel}</button>`;
+  $('treeTools').innerHTML = focusId && get(focusId)
+    ? `<span class="fnote">Nhánh của <b>${esc(get(focusId).full_name)}</b></span><button id="tAll" class="primary">Xem cả họ</button>${common}`
+    : `${common}<span class="fnote">${count}</span>`;
+}
+function renderTree() {
+  const seen = new Set();
+  if (focusId && !get(focusId)) focusId = null;
+  F = focusId ? pathOf(focusId) : null;
+  if (!F && !treeInit && S.M.length > 40) collapseDepth = 2;   // họ lớn: mặc định chỉ mở 3 đời đầu
+  let top = F && get(F.top);
+  if (top && treeMode === 'male' && top.gender === 'female') top = spousesOf(top.id).map(get).find(s => s && s.gender !== 'female') || top;   // tổ tiên là nữ: lấy chồng làm gốc
+  const roots = F ? [top].filter(Boolean) : S.M.filter(m => !parentsOf(m.id).length && !marriedIn(m) && (treeMode === 'all' || m.gender !== 'female')).sort(byBirth);
+  $('tree').innerHTML = roots.map(r => seen.has(r.id) ? '' : node(r.id, seen, 0)).join('');
+  collapseDepth = null; if (S.M.length) treeInit = true;
+  $('empty').hidden = S.M.length > 0;
+  renderTools();
+}
+// Đánh dấu người đang chọn mà không dựng lại cả cây
+function markSel() {
+  document.querySelectorAll('.p.sel').forEach(c => c.classList.remove('sel'));
+  if (selected) document.querySelector(`.p[data-id="${selected}"]`)?.classList.add('sel');
+}
+const showCard = id => setTimeout(() => document.querySelector(`.p[data-id="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), 50);
+const hiddenNow = id => treeMode === 'male' && !document.querySelector(`.p[data-id="${id}"]`);
+function focusOn(id) {
+  focusId = id; collapsedF = new Set(); collapseDepth = null; renderTree();
+  if (hiddenNow(id)) setTreeMode('all');   // người này không hiện ở chế độ chỉ nam
+  go('tree'); showCard(id);
+}
+function reveal(id) {   // mở các nhánh đang thu gọn dẫn tới người này
+  focusId = null; const p = pathOf(id);
+  p.set.forEach(x => { if (x !== p.anchor) collapsed.delete(x); });
+  renderTree();
+  if (hiddenNow(id)) setTreeMode('all');
+}
+$('tree').addEventListener('click', e => {
+  const t = e.target.closest('[data-tg]'); if (!t) return;
+  const id = t.dataset.tg, s = csOf(), opening = s.has(id);
+  opening ? s.delete(id) : s.add(id); renderTree();
+  // Mở một nhánh: cuộn tới hàng cuối (đời thấp nhất) của nhánh đó, giống nút "Mở hết"
+  if (opening) centerTree(true, 'last', $('tree').querySelector(`[data-tg="${id}"]`)?.closest('li'));
+});
+$('treeTools').onclick = e => {
+  const id = e.target.closest('button')?.id;
+  if (id === 'tOpen') { csOf().clear(); collapseDepth = null; renderTree(); centerTree(true, 'last'); }
+  else if (id === 'tShut') { csOf().clear(); collapseDepth = 1; renderTree(); centerTree(); }
+  else if (id === 'tAll') { focusId = null; renderTree(); centerTree(); }
+  else if (id === 'tMode') { setTreeMode(treeMode === 'male' ? 'all' : 'male'); centerTree(); }
+  else if (id === 'tRoot') centerTree(true);
+  else if (id === 'tBg') {
+    treeBg = BG_MODES[(BG_MODES.findIndex(m => m[0] === treeBg) + 1) % BG_MODES.length][0];
+    try { localStorage.setItem('gp_treebg', treeBg); } catch (e) {}
+    applyTreeBg(); renderTools();
+  }
+  else if (id === 'tZi') setZoom(zoom * 1.25);
+  else if (id === 'tZo') setZoom(zoom / 1.25);
+  else if (id === 'tZ1') { setZoom(1); centerTree(); }
+};
+
+// ---------- Thành viên, ngày giỗ ----------
+let plimit = 100;
+function renderPeople() {
+  const k = norm($('q').value);
+  const list = S.M.filter(m => !k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k)).sort((a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b));
+  $('plist').innerHTML = (list.slice(0, plimit).map(m => `<button class="rc" data-id="${m.id}">${avatarHTML(m, 48)}<span class="t"><b>${esc(m.full_name)}</b>
+    <span class="g">${m.generation ? 'Đời ' + m.generation : ''}${yrs(m) ? ' · ' + yrs(m) : ''}</span></span>${isDead(m) ? '<span class="badge">'+lotus(18)+'</span>' : ''}</button>`).join('')
+    || '<p class="mute">Không tìm thấy.</p>') + (list.length > plimit ? `<button id="more" class="btn">Xem thêm (còn ${list.length - plimit} người)</button>` : '');
+}
+function renderGio() {
+  const all = S.M.map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
+  const rows = all.filter(x => !x.m.hide_gio), hid = all.filter(x => x.m.hide_gio);
+  // Người đã ẩn giỗ: chỉ admin/editor thấy, ở cuối danh sách, để hiện lại khi cần
+  $('ghid').innerHTML = canEdit() && hid.length ? `<h3 class="sec">Đã ẩn (${hid.length})</h3><div class="list">${hid.map(({ m, g }) => `<div class="drow"><button class="rc" data-id="${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${p2(g.ld)}/${p2(g.lm)} âm lịch</span></span></button><button class="dbtn" data-gshow="${m.id}" aria-label="Hiện lại giỗ của ${esc(m.full_name)}">Hiện lại</button></div>`).join('')}</div>` : '';
+  $('glist').innerHTML = rows.map(({ m, g }) => `<button class="rc" data-id="${m.id}"><span class="datebox"><b>${p2(g.ld)}/${p2(g.lm)}</b><small>âm lịch</small></span>
+    <span class="t"><b>${esc(m.full_name)}</b><span class="g">${solarText(g.date)} dương lịch</span>
+    <small>${g.days === 0 ? 'Hôm nay' : 'Còn ' + g.days + ' ngày'}${g.years ? ' · giỗ lần thứ ' + g.years : ''}</small></span></button>`).join('')
+    || '<p class="mute">Chưa có ai có ngày mất hoặc ngày giỗ âm lịch.</p>';
+}
+const openFrom = e => { const b = e.target.closest('[data-id]'); if (b) { selected = b.dataset.id; panel(); markSel(); } };
+$('plist').onclick = e => { if (e.target.closest('#more')) { plimit += 100; renderPeople(); } else openFrom(e); };
+$('glist').onclick = openFrom;
+$('ghid').onclick = e => { const b = e.target.closest('[data-gshow]'); if (b) setHideGio(b.dataset.gshow, false); else openFrom(e); };
+$('q').oninput = () => { plimit = 100; renderPeople(); };
+
+// ---------- Suất đinh ----------
+let dinhQ = '';
+function ageOf(m) {
+  if (!m.birth_date) return m.birth_year ? Math.max(0, new Date().getFullYear() - m.birth_year) : null;   // chỉ biết năm sinh: tuổi gần đúng
+  const [y, mo, d] = m.birth_date.split('-').map(Number), n = new Date();
+  let a = n.getFullYear() - y; if (n.getMonth() + 1 < mo || (n.getMonth() + 1 === mo && n.getDate() < d)) a--;
+  return a >= 0 ? a : null;
+}
+function dinhRow(m, btn) {
+  const a = ageOf(m);
+  return `<div class="drow"><button class="rc" data-id="${m.id}">${avatarHTML(m, 48)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}${a != null ? (m.generation ? ' · ' : '') + (m.birth_date ? '' : '~') + a + ' tuổi' : ''}</span></span></button>${btn}</div>`;
+}
+const dinhBtn = (m, on, label) => canEdit() ? `<button class="dbtn" data-dtog="${m.id}" data-v="${on ? 1 : 0}" aria-label="${esc(label)} ${esc(m.full_name)}">${esc(label)}</button>` : '';
+const dinhSort = (a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b);
+function renderDinh() {
+  const ed = canEdit(), all = S.M.filter(isDinh).sort(dinhSort);
+  const alive = S.M.filter(m => m.gender === 'male' && !isDead(m)).length;
+  const gens = {}; all.forEach(m => { const g = m.generation || 0; gens[g] = (gens[g] || 0) + 1; });
+  const byGen = Object.entries(gens).sort((a, b) => (+a[0] || 99) - (+b[0] || 99)).map(([g, n]) => `${+g ? 'Đời ' + g : 'Chưa rõ đời'}: <b>${n}</b>`).join(' · ');
+  $('dsum').innerHTML = `<div class="stats"><div class="stat"><b>${all.length}</b>suất đinh</div><div class="stat"><b>${alive}</b>nam còn sống</div></div>`
+    + (byGen ? `<p class="mute">Theo đời: ${byGen}</p>` : '')
+    + `<p class="mute">Mặc định tính nam còn sống, sinh ra trong họ (không tính con rể).${ed ? ' Đinh là lựa chọn của từng người nên bạn có thể bỏ khỏi hoặc thêm vào danh sách.' : ''}</p>`;
+  $('dlist').innerHTML = all.map(m => dinhRow(m, dinhBtn(m, false, 'Bỏ'))).join('') || '<p class="mute">Chưa có ai trong danh sách.</p>';
+  $('dtools').hidden = !ed;
+  if (!ed) return;
+  const out = S.M.filter(m => m.dinh === false && !isDead(m)).sort(dinhSort);
+  $('dout').innerHTML = out.length ? `<h3 class="sec">Đã bỏ khỏi danh sách (${out.length})</h3><div class="list">${out.map(m => dinhRow(m, dinhBtn(m, true, 'Thêm lại'))).join('')}</div>` : '';
+  $('dq').value = dinhQ; renderDinhAdd();
+}
+function renderDinhAdd() {
+  const k = norm(dinhQ);
+  const c = S.M.filter(m => m.gender === 'male' && !isDead(m) && m.dinh == null && !isDinh(m) && (!k || norm(m.full_name + ' ' + (m.alias_name || '')).includes(k))).sort(dinhSort);
+  $('dadd').innerHTML = c.slice(0, 30).map(m => dinhRow(m, dinhBtn(m, true, 'Thêm vào'))).join('')
+    + (c.length > 30 ? `<p class="mute">Còn ${c.length - 30} người nữa, gõ tên để lọc.</p>` : '')
+    || '<p class="mute">Không có ai để thêm. Con rể và các nam khác chưa nằm trong danh sách sẽ hiện ở đây.</p>';
+}
+async function setHideGio(id, v) {
+  if (!canEdit()) return;
+  if (!hasCol('hide_gio')) return alert(NEED_SQL_ORD);
+  const { error } = await sb.from('members').update({ hide_gio: v }).eq('id', id);
+  if (error) return alert('Lỗi: ' + error.message);
+  await refresh();
+}
+async function setDinh(id, want) {
+  const m = get(id); if (!m || !canEdit()) return;
+  if (!hasCol('dinh')) return alert(NEED_SQL);
+  const { error } = await sb.from('members').update({ dinh: want === dinhAuto(m) ? null : want }).eq('id', id);
+  if (error) return alert('Lỗi: ' + error.message);
+  await refresh();
+}
+$('dq').oninput = () => { dinhQ = $('dq').value; renderDinhAdd(); };
+$('v-dinh').addEventListener('click', e => {
+  const t = e.target.closest('[data-dtog]');
+  if (t) setDinh(t.dataset.dtog, t.dataset.v === '1'); else openFrom(e);
+});
+
+// ---------- Hồ sơ / chỉnh sửa (bảng trượt từ dưới) ----------
+function profile(m) {
+  const ps = parentsOf(m.id).map(p => get(p)?.full_name).filter(Boolean), sp = spousesOf(m.id).map(p => get(p)?.full_name).filter(Boolean);
+  const line = (l, v) => v ? `<p><span class="mute">${l}:</span> ${v}</p>` : '';
+  const lb = lunarOf(m.birth_date), ld = lunarOf(m.death_date), lp = parseLunar(m.death_lunar), g = nextGio(m), gu = mapUrl(m.grave_map);
+  return `<div class="prof"><div style="display:flex;justify-content:center">${avatarHTML(m, 120)}</div>
+    <h2 style="text-align:center;margin:12px 0 4px">${esc(m.full_name)}</h2>${m.alias_name ? `<p class="mute" style="text-align:center">${esc(m.alias_name)}</p>` : ''}
+    ${line('Đời thứ', m.generation)}
+    ${line('Sinh', m.birth_date ? `${fmt(m.birth_date)}${lb ? ` <span class="mute">(âm lịch ${lb.text})</span>` : ''}` : m.birth_year ? `năm ${m.birth_year} <span class="mute">(chưa rõ ngày)</span>` : '')}
+    ${m.death_date ? line('Mất', `${fmt(m.death_date)}${ld ? ` <span class="mute">(âm lịch ${ld.text})</span>` : ''}`)
+      : lp ? line('Mất (âm lịch)', `${lunarStr(lp)}${lp.y ? ` <span class="mute">(năm ${canChi(lp.y)})</span>` : ''}${m.death_year ? ` · năm ${m.death_year}` : ''}`)
+      : m.death_year ? line('Mất', `năm ${m.death_year} <span class="mute">(chưa rõ ngày)</span>`)
+      : m.deceased ? line('Mất', 'chưa rõ ngày') : ''}
+    ${isDinh(m) ? line('Suất đinh', 'Có') : ''}
+    ${g ? line('Ngày giỗ', `<b>${p2(g.ld)}/${p2(g.lm)} âm lịch</b> · sắp tới ${solarText(g.date)} dương lịch`) : ''}
+    ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}</div>
+    <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_close">Đóng</button></div>`;
+}
+// Đổi thứ tự vợ/chồng (Vợ 1, 2, 3 trên cây) bằng nút ↑ ↓; lưu vào marriages.ord
+function ordBox(m) {
+  const { groups } = spouseGroups(m.id); if (groups.length < 2) return '';
+  const lab = m.gender === 'female' ? 'chồng' : 'vợ', last = groups.length - 1;
+  return `<div id="ordBox"><label>Thứ tự ${lab} trên cây</label>` + groups.map((g, i) =>
+    `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="flex:1">${i + 1}. ${esc(g.s.full_name)}</span>`
+    + `<button type="button" data-mv="${g.s.id}" data-d="-1" aria-label="Lên" ${i === 0 ? 'disabled' : ''}>↑</button>`
+    + `<button type="button" data-mv="${g.s.id}" data-d="1" aria-label="Xuống" ${i === last ? 'disabled' : ''}>↓</button></div>`).join('') + '</div>';
+}
+// Thứ tự anh chị em (con của cùng một người cha/mẹ, đúng như hàng con trên cây): xếp tay bằng nút ↑ ↓ khi không biết năm sinh; lưu vào members.sib_ord
+const sibParent = m => { const ps = parentsOf(m.id).map(get).filter(Boolean); return ps.find(p => p.gender === 'male') || ps[0] || null; };
+function sibBox(m) {
+  const p = sibParent(m); if (!p) return '';
+  const ids = kidsOf(p.id); if (ids.length < 2) return '';
+  const last = ids.length - 1, manual = ids.some(id => get(id).sib_ord != null);
+  return `<div id="sibBox"><label>Thứ tự anh chị em (con của ${esc(p.full_name)}): trên là anh/chị, dưới là em</label>` + ids.map((id, i) => {
+    const c = get(id), mom = parentsOf(id).filter(x => x !== p.id).map(x => get(x)?.full_name).filter(Boolean)[0];
+    return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="flex:1;min-width:0${id === m.id ? ';font-weight:600;color:var(--ink)' : ''}">${i + 1}. ${esc(c.full_name)}`
+      + `<small class="mute">${yrs(c) ? ' · ' + esc(yrs(c)) : ''}${mom ? ' · mẹ ' + esc(mom) : ''}</small></span>`
+      + `<button type="button" data-sib="${id}" data-d="-1" aria-label="Lên" ${i === 0 ? 'disabled' : ''}>↑</button>`
+      + `<button type="button" data-sib="${id}" data-d="1" aria-label="Xuống" ${i === last ? 'disabled' : ''}>↓</button></div>`;
+  }).join('') + (manual ? '<div class="row"><button type="button" id="sibReset">Xếp lại theo năm sinh</button></div>' : '<p class="mute" style="font-size:12px;margin:6px 0 0">Đang xếp theo năm sinh. Người chưa rõ năm sinh nằm cuối, bấm ↑ ↓ để xếp lại.</p>') + '</div>';
+}
+async function saveSibOrd(rows) {   // rows: [{ id, ord }]; chỉ ghi những người có thay đổi
+  if (!hasCol('sib_ord')) return alert(NEED_SQL_ORD);
+  const ch = rows.filter(x => (get(x.id).sib_ord ?? null) !== x.ord);
+  const rs = await Promise.all(ch.map(x => sb.from('members').update({ sib_ord: x.ord }).eq('id', x.id)));
+  const bad = rs.find(r => r.error); if (bad) return alert('Lỗi: ' + bad.error.message);
+  await refresh();
+}
+function moveSib(m, sid, d) {
+  const p = sibParent(m); if (!p) return;
+  const ids = kidsOf(p.id), i = ids.indexOf(sid), j = i + d;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  return saveSibOrd(ids.map((id, k) => ({ id, ord: k + 1 })));   // xếp tay cả nhóm để thứ tự không bị lẫn với người đã có năm sinh
+}
+function resetSib(m) {
+  const p = sibParent(m); if (!p) return;
+  return saveSibOrd(kidsOf(p.id).map(id => ({ id, ord: null })));
+}
+async function moveSpouse(m, sid, d) {
+  const ids = spouseGroups(m.id).groups.map(g => g.s.id), i = ids.indexOf(sid), j = i + d;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  for (let k = 0; k < ids.length; k++) {
+    const r = S.MR.find(r => (r.spouse1_id === m.id && r.spouse2_id === ids[k]) || (r.spouse2_id === m.id && r.spouse1_id === ids[k]));
+    if (!r) continue;
+    const { error } = await sb.from('marriages').update({ ord: k + 1 }).eq('id', r.id);
+    if (error) return alert(/ord/.test(error.message) ? 'Chưa có cột thứ tự. Chạy lệnh trong file update-order.sql ở Supabase → SQL Editor rồi thử lại.' : 'Lỗi: ' + error.message);
+  }
+  await refresh();
+}
+function panel() {
+  const dlg = $('side'), body = $('sideBody'), m = selected && get(selected);
+  if (!m) { if (dlg.open) dlg.close(); return; }
+  if (!canEdit()) {
+    body.innerHTML = '<div class="grab"></div>' + profile(m);
+  } else {
+    body.innerHTML = `<div class="grab"></div><div style="display:flex;justify-content:center">${avatarHTML(m, 96)}</div>
+    <label>Họ và tên<input id="f_name" value="${esc(m.full_name)}"></label>
+    <label>Tên húy / tên tự<input id="f_alias" value="${esc(m.alias_name)}"></label>
+    <div class="g2"><label>Giới tính<select id="f_gender"><option value="male" ${m.gender === 'male' ? 'selected' : ''}>Nam</option><option value="female" ${m.gender === 'female' ? 'selected' : ''}>Nữ</option></select></label>
+    <label>Đời thứ<input id="f_gen" type="number" min="1" value="${m.generation ?? ''}"></label>
+    <label>Ngày sinh<input id="f_birth" type="date" value="${m.birth_date ?? ''}"><span class="hint" id="h_birth"></span></label>
+    <label>Ngày mất<input id="f_death" type="date" value="${m.death_date ?? ''}"><span class="hint" id="h_death"></span></label></div>
+    <label>Năm sinh (nếu chỉ biết năm, không biết ngày)<input id="f_byear" type="number" inputmode="numeric" min="1000" max="2100" placeholder="VD: 1950" value="${m.birth_year ?? ''}"><span class="hint" id="h_byear"></span></label>
+    <label>Năm mất (nếu chỉ biết năm, không biết ngày)<input id="f_dyear" type="number" inputmode="numeric" min="1000" max="2100" placeholder="VD: 1975" value="${m.death_year ?? ''}"><span class="hint" id="h_dyear"></span></label>
+    <label>Ngày giỗ theo âm lịch (chỉ cần ngày/tháng, có thể bỏ năm)<input id="f_lunar" placeholder="VD: 15/08 hoặc 15/08/1990" value="${esc(m.death_lunar)}"><span class="hint" id="h_lunar"></span></label>
+    <label class="chk"><input type="checkbox" id="f_dead" ${m.deceased ? 'checked' : ''}> Đã mất, chưa rõ cả năm mất lẫn ngày giỗ (để trống các ô trên)</label>
+    <label class="chk"><input type="checkbox" id="f_hidegio" ${m.hide_gio ? 'checked' : ''}> Ẩn giỗ của người này (Trang chủ và mục Ngày giỗ)</label>
+    <label>Vị trí mộ phần (dán link Google Maps, tọa độ hoặc địa chỉ)<input id="f_grave" placeholder="VD: https://maps.app.goo.gl/… hoặc 21.0285, 105.8542" value="${esc(m.grave_map)}"><span class="hint" id="h_grave"></span></label>
+    <button type="button" id="b_here">Lấy vị trí hiện tại của tôi làm vị trí mộ</button>
+    <label>Tiểu sử<textarea id="f_bio" rows="4">${esc(m.bio)}</textarea></label>
+    <label>Ảnh chân dung<input id="f_photo" type="file" accept="image/*"></label>
+    ${ordBox(m)}${sibBox(m)}
+    <div class="row"><button class="primary" id="b_save">Lưu</button><button id="b_child">Thêm con</button><button id="b_spouse">Thêm vợ/chồng</button><button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_del" class="danger">Xóa</button></div>`;
+    const hint = (i, o) => { const l = lunarOf($(i).value); $(o).textContent = l ? `= ${l.text} (âm lịch)` : ''; };
+    const byh = () => $('h_byear').textContent = $('f_birth').value ? 'Đã có ngày sinh nên năm lấy theo ngày đó.' : '';
+    $('f_birth').oninput = () => { hint('f_birth', 'h_birth'); byh(); }; byh(); const dyh = () => $('h_dyear').textContent = $('f_death').value ? 'Đã có ngày mất nên năm lấy theo ngày đó.' : '';
+    $('f_death').oninput = () => { hint('f_death', 'h_death'); dyh(); }; dyh();
+    hint('f_birth', 'h_birth'); hint('f_death', 'h_death');
+    const lh = () => $('h_lunar').textContent = lunarHint($('f_lunar').value), gh = () => $('h_grave').innerHTML = graveLink($('f_grave').value);
+    $('f_lunar').oninput = lh; $('f_grave').oninput = gh; lh(); gh();
+    $('b_here').onclick = () => useHere($('f_grave'));
+    wireEditor(m);
+    if ($('sibBox')) $('sibBox').onclick = e => {
+      if (e.target.closest('#sibReset')) return resetSib(m);
+      const b = e.target.closest('[data-sib]'); if (b) moveSib(m, b.dataset.sib, +b.dataset.d);
+    };
+    if ($('ordBox')) $('ordBox').onclick = e => { const b = e.target.closest('[data-mv]'); if (b) moveSpouse(m, b.dataset.mv, +b.dataset.d); };
+  }
+  $('b_view').onclick = () => { const id = m.id; dlg.close(); reveal(id); go('tree'); showCard(id); };
+  $('b_branch').onclick = () => { const id = m.id; dlg.close(); focusOn(id); };
+  if ($('b_close')) $('b_close').onclick = () => dlg.close();
+  if (!dlg.open) dlg.showModal();
+}
+$('side').addEventListener('click', e => { if (e.target === $('side')) $('side').close(); });
+$('side').addEventListener('close', () => { selected = null; markSel(); });
+
+function wireEditor(m) {
+  $('b_save').onclick = async () => {
+    const lu = $('f_lunar').value.trim(), lp = lu ? parseLunar(lu) : null;
+    if (lu && !lp) return alert('Ngày âm lịch chưa đúng. Nhập dạng 15/08 hoặc 15/08/1990.');
+    const by = readBirthYear($('f_byear').value, $('f_birth').value);
+    if (by.err) return alert(by.err);
+    const dy = readDeathYear($('f_dyear').value, $('f_birth').value || by.y, $('f_death').value);
+    if (dy.err) return alert(dy.err);
+    if ((dy.y != null && !hasCol('death_year')) || (by.y != null && !hasCol('birth_year'))) return alert(NEED_SQL);
+    if ($('f_hidegio').checked !== !!m.hide_gio && !hasCol('hide_gio')) return alert(NEED_SQL_ORD);
+    const f = $('f_photo').files[0];
+    const avatar_url = f ? await uploadAvatar(m.id, f) : m.avatar_url;
+    await run(sb.from('members').update({ ...(hasCol('hide_gio') ? { hide_gio: $('f_hidegio').checked } : {}), ...(hasCol('death_year') ? { death_year: dy.y } : {}), ...(hasCol('birth_year') ? { birth_year: by.y } : {}), full_name: $('f_name').value.trim() || m.full_name, alias_name: $('f_alias').value || null, gender: $('f_gender').value,
+      generation: +$('f_gen').value || null, birth_date: $('f_birth').value || null, death_date: $('f_death').value || null,
+      death_lunar: lp ? lunarStr(lp) : null, deceased: $('f_dead').checked, grave_map: $('f_grave').value.trim() || null, bio: $('f_bio').value || null, avatar_url }).eq('id', m.id));
+    if (f) removeAvatarFiles(m.avatar_url);   // đã lưu xong mới xóa ảnh cũ
+    await refresh();
+  };
+  $('b_child').onclick = async () => {
+    const name = prompt('Họ tên người con:'); if (!name) return;
+    let sp = spousesOf(m.id)[0];
+    const sids = spouseGroups(m.id).groups.map(g => g.s.id);
+    if (sids.length > 1) {
+      const n = prompt(`Con của ai?\n${sids.map((s, i) => `${i + 1}. ${get(s).full_name}`).join('\n')}\nNhập số (để trống nếu chưa rõ):`);
+      if (n === null) return;
+      sp = sids[(+n || 0) - 1] || null;
+    }
+    collapsed.delete(m.id); collapsedF.delete(m.id);
+    const c = await run(sb.from('members').insert({ full_name: name, gender: 'male', generation: (m.generation || 0) + 1 }).select().single());
+    await run(sb.from('parent_child').insert([{ parent_id: m.id, child_id: c.id }, ...(sp ? [{ parent_id: sp, child_id: c.id }] : [])]));
+    selected = c.id; await refresh();
+  };
+  $('b_spouse').onclick = async () => {
+    const name = prompt(m.gender === 'male' ? 'Họ tên vợ:' : 'Họ tên chồng:'); if (!name) return;
+    const c = await run(sb.from('members').insert({ full_name: name, gender: m.gender === 'male' ? 'female' : 'male', generation: m.generation }).select().single());
+    const mine = S.MR.filter(r => r.spouse1_id === m.id || r.spouse2_id === m.id);
+    const ord = mine.length && mine.every(r => r.ord != null) ? { ord: Math.max(...mine.map(r => r.ord)) + 1 } : {};
+    await run(sb.from('marriages').insert({ spouse1_id: m.id, spouse2_id: c.id, ...ord }));
+    selected = c.id; await refresh();
+  };
+  $('b_del').onclick = async () => {
+    if (!confirm(`Xóa “${m.full_name}”? Các quan hệ liên quan cũng bị xóa.`)) return;
+    const dlg = $('side'); await run(sb.from('members').delete().eq('id', m.id)); removeAvatarFiles(m.avatar_url); dlg.close(); await refresh();
+  };
+}
+// ---------- Bản đồ mộ phần (Leaflet + OpenStreetMap) ----------
+let map, mapLayer; const markers = {};
+function openMember(id) { selected = id; panel(); markSel(); }
+function renderMap() {
+  if (typeof L === 'undefined') { $('mapNote').textContent = 'Không tải được thư viện bản đồ. Kiểm tra kết nối mạng.'; return; }
+  if (!map) {
+    map = L.map('map').setView([16, 106], 5);
+    const esri = (name, a) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, attribution: a });
+    const street = esri('World_Street_Map', 'Tiles © Esri').addTo(map);
+    const sat = esri('World_Imagery', 'Tiles © Esri');
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat, 'OpenStreetMap': osm }).addTo(map);
+    mapLayer = L.layerGroup().addTo(map);
+    map.on('popupopen', e => { const b = e.popup.getElement().querySelector('[data-open]'); if (b) b.onclick = () => openMember(b.dataset.open); });
+  }
+  mapLayer.clearLayers();
+  const withG = S.M.filter(m => (m.grave_map || '').trim());
+  const pts = withG.map(m => ({ m, c: coordsOf(m.grave_map) })).filter(x => x.c);
+  const noC = withG.filter(m => !coordsOf(m.grave_map));
+  pts.forEach(({ m, c }) => {
+    markers[m.id] = L.marker(c).addTo(mapLayer).bindPopup(`<b>${esc(m.full_name)}</b><br>${m.generation ? 'Đời ' + m.generation + ' · ' : ''}${esc(yrs(m))}<br>
+      <button data-open="${m.id}">Xem hồ sơ</button> · <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}" target="_blank" rel="noopener">Chỉ đường</a>`);
+  });
+  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(x => x.c)), { padding: [40, 40], maxZoom: 17 });
+  setTimeout(() => map.invalidateSize(), 50);
+  $('mapNote').textContent = pts.length ? `${pts.length} mộ phần trên bản đồ.` : 'Chưa có mộ phần nào có tọa độ. Mở hồ sơ một người, nhập vị trí mộ (tọa độ hoặc link Google Maps dài) rồi lưu.';
+  $('mlist').innerHTML = pts.sort((a, b) => a.m.full_name.localeCompare(b.m.full_name, 'vi')).map(({ m }) => `<button class="rc" data-fly="${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}</span></span></button>`).join('')
+    + (noC.length ? `<p class="mute">Có vị trí nhưng chưa có tọa độ (link rút gọn hoặc địa chỉ): ${noC.map(m => esc(m.full_name)).join(', ')}.</p>` : '');
+}
+$('mlist').onclick = e => {
+  const b = e.target.closest('[data-fly]'); if (!b || !markers[b.dataset.fly]) return;
+  const mk = markers[b.dataset.fly]; window.scrollTo({ top: 0, behavior: 'smooth' });
+  map.flyTo(mk.getLatLng(), 18); mk.openPopup();
+};
+function renderAll() { home(); renderTree(); renderPeople(); renderGio(); renderDinh(); if (view === 'map') renderMap(); if ($('side').open) panel(); }
+async function refresh() { await loadAll(); renderAll(); }
+const pickTree = e => { const c = e.target.closest('.p'); if (c) { selected = c.dataset.id; panel(); markSel(); } };
+$('tree').addEventListener('click', pickTree);
+$('tree').addEventListener('keydown', e => { if (e.key === 'Enter') pickTree(e); });
+$('addRoot').onclick = async () => {
+  const name = prompt('Họ tên tổ tiên:'); if (!name) return;
+  const m = await run(sb.from('members').insert({ full_name: name, gender: 'male', generation: 1 }).select().single());
+  $('acct').close(); selected = m.id; await refresh();
+};
+
+start(async () => {
+  $('accBtn').hidden = !S.user;
+  $('addRoot').hidden = !canEdit();
+  $('adminLink').hidden = S.role !== 'admin';
+  await loadAll(); renderAll(); go(view);
+}, null, true);
+</script>
+</body>
+</html>
