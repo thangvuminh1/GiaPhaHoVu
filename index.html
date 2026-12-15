@@ -484,11 +484,14 @@ function bloodKin(x, y) {
     const P = get(py[py.length - 1 - dx]), k = dy - dx;
     const base = P.gender !== 'female' ? (older ? 'bác' : (f ? 'cô' : 'chú')) : (f ? 'dì' : 'cậu'), ho = dx >= 2 ? ' họ' : '';
     if (k === 1) return { t: base + ho, s: base, k: 'uncle', base, ho, older, d: `là ${older ? (f ? 'chị' : 'anh') : 'em'}${ho} của ${P.full_name} (${P.gender === 'female' ? 'mẹ' : 'bố'} của ${Y.full_name})` };
-    return { t: `${mm} ${base}${ho}`, s: mm, k: 'granduncle' };
+    // Anh/chị/em của ông bà, cụ, kỵ: ông bác, ông chú, bà cô, cụ ông chú…
+    const pre = ['', '', mm, `cụ ${mm}`, `kỵ ${mm}`][k];
+    return { t: pre ? `${pre} ${base}${ho}` : `${mm} ${base}${ho} (hàng ${k} đời trên)`, s: k === 3 ? 'cụ' : k === 4 ? 'kỵ' : mm, k: 'granduncle', d: k === 2 ? `là ${older ? (f ? 'chị' : 'anh') : 'em'}${ho} của ${P.full_name} (${P.gender === 'female' ? 'bà' : 'ông'} ${get(py[1])?.gender === 'female' ? 'ngoại' : 'nội'} của ${Y.full_name})` : undefined };
   }
   const Q = get(px[px.length - 1 - dy]), k = dx - dy;   // x thấp đời hơn y: cháu, chắt, chút, chít
-  const nm = ['', 'cháu', 'chắt', 'chút', 'chít'][k] || `hậu duệ ${k} đời`;
-  return { t: nm + (dy >= 2 ? ' họ' : ''), s: nm, k: k === 1 ? 'nephew' : 'desc2', d: k === 1 ? `là con của ${Q.full_name}` : undefined };
+  // Con cháu của anh/chị/em (hoặc anh chị em họ): con và cháu của họ đều gọi là "cháu" (cháu gọi ông bà bác chú), từ đời thứ 3 mới là chắt, chút, chít
+  const nm = ['', 'cháu', 'cháu', 'chắt', 'chút', 'chít'][k] || `hậu duệ ${k} đời`;
+  return { t: nm + (dy >= 2 ? ' họ' : ''), s: nm, k: k === 1 ? 'nephew' : 'desc2', d: k === 1 ? `là con của ${Q.full_name}` : k === 2 ? `là cháu của ${Q.full_name}` : undefined };
 }
 // Quan hệ đầy đủ (kể cả qua hôn nhân): "x là ___ của y"
 function kin(x, y) {
