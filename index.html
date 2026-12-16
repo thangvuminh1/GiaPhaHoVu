@@ -359,10 +359,16 @@ function reveal(id) {   // mở các nhánh đang thu gọn dẫn tới người
 }
 $('tree').addEventListener('click', e => {
   const t = e.target.closest('[data-tg]'); if (!t) return;
-  const id = t.dataset.tg, s = csOf(), opening = s.has(id);
-  opening ? s.delete(id) : s.add(id); renderTree();
-  // Mở một nhánh: cuộn tới hàng cuối (đời thấp nhất) của nhánh đó, giống nút "Mở hết"
-  if (opening) centerTree(true, 'last', $('tree').querySelector(`[data-tg="${id}"]`)?.closest('li'));
+  const id = t.dataset.tg, s = csOf(), box = $('v-tree');
+  const before = t.getBoundingClientRect();
+  s.has(id) ? s.delete(id) : s.add(id);
+  renderTree();
+  // Cây được vẽ lại nên nút có thể bị đẩy đi: cuộn bù để nút vừa bấm vẫn đứng yên đúng chỗ trên màn hình
+  const nt = $('tree').querySelector(`[data-tg="${id}"]`);
+  if (nt) {
+    const a = nt.getBoundingClientRect();
+    box.scrollTo({ left: Math.max(0, box.scrollLeft + a.left - before.left), top: Math.max(0, box.scrollTop + a.top - before.top), behavior: 'instant' });
+  }
 });
 $('treeTools').onclick = e => {
   const id = e.target.closest('button')?.id;
