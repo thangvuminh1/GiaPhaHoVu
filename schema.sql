@@ -185,3 +185,9 @@ notify pgrst, 'reload schema';
 -- Chọn người nối Chi Trưởng (xem update-truong.sql)
 alter table members add column if not exists truong_child uuid references members(id) on delete set null;
 notify pgrst, 'reload schema';
+
+-- Nhiều ảnh profile cho một người (xem update-profile-photos.sql)
+alter table members add column if not exists profile_photos text[] not null default '{}';
+update members set profile_photos = array[profile_photo]
+ where profile_photo is not null and profile_photo <> '' and coalesce(array_length(profile_photos, 1), 0) = 0;
+notify pgrst, 'reload schema';

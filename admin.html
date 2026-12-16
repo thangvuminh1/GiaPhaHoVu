@@ -80,7 +80,7 @@
     <label class="chk"><input type="checkbox" name="deceased"> Đã mất, chưa rõ cả năm mất lẫn ngày giỗ (để trống các ô trên)</label>
     <label>Vị trí mộ phần (dán link Google Maps, tọa độ hoặc địa chỉ)<input name="grave_map" placeholder="VD: https://maps.app.goo.gl/… hoặc 21.0285, 105.8542"><span class="hint" id="hg"></span></label>
     <button type="button" id="here">Lấy vị trí hiện tại của tôi làm vị trí mộ</button>
-    <div class="gwrap"><b>Ảnh profile (ảnh của thành viên)</b><div id="pbox"></div></div>
+    <div class="gwrap"><b>Ảnh profile (ảnh của thành viên, có thể nhiều ảnh)</b><div id="pbox"></div></div>
     <div class="gwrap"><b>Ảnh mộ phần</b><div id="gbox"></div></div>
     <label>Tiểu sử<textarea name="bio" rows="3"></textarea></label>
     <div class="row"><button class="primary" type="submit">Lưu</button><button type="button" id="cancel">Hủy</button><button type="button" id="del" class="danger" style="margin-left:auto">Xóa</button></div>
@@ -201,7 +201,7 @@ function openForm(id, preset = {}, title) {
   ['full_name', 'alias_name', 'gender', 'generation', 'birth_date', 'birth_year', 'death_date', 'death_year', 'death_lunar', 'grave_map', 'bio'].forEach(k => f[k].value = m[k] ?? preset[k] ?? (k === 'gender' ? 'male' : ''));
   f.deceased.checked = !!(id ? m.deceased : preset.deceased);
   $('photo').value = '';
-  F.p = photoPicker($('pbox'), m.profile_photo, 'profile'); F.g = photoPicker($('gbox'), m.grave_photo, 'grave');
+  F.p = multiPhotoPicker($('pbox'), profilePhotos(m)); F.g = photoPicker($('gbox'), m.grave_photo, 'grave');
   lunarHints(); renderPhoto(); renderChips();
   $('dlg').showModal();
 }
@@ -265,7 +265,7 @@ $('mf').onsubmit = async e => {
   const dy = readDeathYear(f.death_year.value, f.birth_date.value || by.y, f.death_date.value);
   if (dy.err) return alert(dy.err);
   if ((dy.y != null && !hasCol('death_year')) || (by.y != null && !hasCol('birth_year'))) return alert(NEED_SQL);
-  if ([[F.p, 'profile_photo'], [F.g, 'grave_photo']].some(([st, c]) => (st.blob || st.remove) && !hasCol(c))) return alert(NEED_SQL_PHOTO);
+  if ((profileChanged(F.p) && !hasCol('profile_photos')) || ((F.g.blob || F.g.remove) && !hasCol('grave_photo'))) return alert(NEED_SQL_PHOTO);
   btn.disabled = true;
   try {
     const o = { full_name: f.full_name.value.trim(), alias_name: f.alias_name.value || null, gender: f.gender.value, generation: +f.generation.value || null,
@@ -278,10 +278,9 @@ $('mf').onsubmit = async e => {
     if (id) await run(sb.from('members').update(o).eq('id', id));
     else id = (await run(sb.from('members').insert(o).select().single())).id;
     if (F.file) { await run(sb.from('members').update({ avatar_url: await uploadAvatar(id, F.file) }).eq('id', id)); removeAvatarFiles(oldAvatar); }
-    for (const [st, kind] of [[F.p, 'profile'], [F.g, 'grave']]) {   // ảnh profile, ảnh mộ: undefined = không đổi
-      const nu = await savePhoto(id, st, kind);
-      if (nu !== undefined) { await run(sb.from('members').update({ [PHOTO[kind].col]: nu }).eq('id', id)); removeAvatarFiles(st.url); }
-    }
+    await saveProfilePhotos(id, F.p);   // nhiều ảnh profile
+    const nu = await savePhoto(id, F.g, 'grave');   // ảnh mộ: undefined = không đổi
+    if (nu !== undefined) { await run(sb.from('members').update({ grave_photo: nu }).eq('id', id)); removeAvatarFiles(F.g.url); }
     await run(sb.from('parent_child').delete().eq('child_id', id));
     const ps = [F.father, F.mother].filter(Boolean).map(p => ({ parent_id: p, child_id: id }));
     if (ps.length) await run(sb.from('parent_child').insert(ps));
@@ -294,8 +293,8 @@ $('mf').onsubmit = async e => {
 };
 $('del').onclick = async () => {
   if (!confirm('Xóa thành viên này? Các quan hệ liên quan cũng bị xóa.')) return;
-  const oldAvatar = get(F.id)?.avatar_url, oldGrave = get(F.id)?.grave_photo, oldProf = get(F.id)?.profile_photo;
-  await run(sb.from('members').delete().eq('id', F.id)); removeAvatarFiles(oldAvatar); removeAvatarFiles(oldGrave); removeAvatarFiles(oldProf); $('dlg').close(); await refresh();
+  const oldAvatar = get(F.id)?.avatar_url, oldGrave = get(F.id)?.grave_photo, oldProf = profilePhotos(get(F.id));
+  await run(sb.from('members').delete().eq('id', F.id)); removeAvatarFiles(oldAvatar); removeAvatarFiles(oldGrave); oldProf.forEach(removeAvatarFiles); $('dlg').close(); await refresh();
 };
 
 // ----- Người dùng, nhật ký -----

@@ -204,11 +204,11 @@ const PHOTO = {
   grave: { tag: 'g', col: 'grave_photo', side: 960, bytes: 90 * 1024, name: 'ảnh mộ', cap: 'Ảnh mộ phần' }
 };
 async function uploadPhoto(id, blob, kind) {
-  const path = `${id}-${PHOTO[kind].tag}${Date.now()}.${extOf(blob)}`;
+  const path = `${id}-${PHOTO[kind].tag}${Date.now()}${Math.random().toString(36).slice(2, 5)}.${extOf(blob)}`;   // thêm 3 ký tự ngẫu nhiên để tải nhiều ảnh cùng lúc không bị trùng tên
   await run(sb.storage.from('avatars').upload(path, blob, upOpt(blob)));
   return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
 }
-const NEED_SQL_PHOTO = 'Cơ sở dữ liệu chưa có cột ảnh. Mở Supabase → SQL Editor, chạy lệnh trong file update-photo.sql rồi tải lại trang (Ctrl+F5).';
+const NEED_SQL_PHOTO = 'Cơ sở dữ liệu chưa có cột ảnh. Mở Supabase → SQL Editor, chạy lệnh trong file update-photo.sql và update-profile-photos.sql rồi tải lại trang (Ctrl+F5).';
 // Ô chọn ảnh: nén ngay khi chọn và cho biết dung lượng sau nén. Trả về trạng thái { blob, remove, url }.
 function photoPicker(box, url, kind) {
   const P = PHOTO[kind], st = { blob: null, remove: false, url: url || null };
@@ -237,6 +237,56 @@ async function savePhoto(id, st, kind) {
 }
 const photoHTML = (m, kind) => m[PHOTO[kind].col] ? `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO[kind].cap}</p><a class="gphoto" style="margin-top:6px" href="${esc(m[PHOTO[kind].col])}" target="_blank" rel="noopener" aria-label="Xem ${PHOTO[kind].name} lớn"><img src="${esc(m[PHOTO[kind].col])}" alt="${PHOTO[kind].cap} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
 
+// ---------- Nhiều ảnh profile cho một người (cột members.profile_photos, kiểu text[]) ----------
+const MAX_PROFILE_PHOTOS = 10;
+// Danh sách ảnh profile; dữ liệu cũ chỉ có 1 ảnh ở cột profile_photo thì vẫn hiện bình thường
+const profilePhotos = m => Array.isArray(m.profile_photos) && m.profile_photos.length ? m.profile_photos : (m.profile_photo ? [m.profile_photo] : []);
+// Ô chọn nhiều ảnh: thêm nhiều ảnh một lần, xóa từng ảnh, đổi thứ tự (ảnh đầu tiên là ảnh chính). Trả về trạng thái { items, orig }.
+function multiPhotoPicker(box, urls) {
+  const P = PHOTO.profile, st = { items: (urls || []).map(url => ({ url })), orig: (urls || []).slice(), busy: 0 };
+  const draw = (note = '') => {
+    const n = st.items.length;
+    box.innerHTML = `${n ? `<div class="pmul">${st.items.map((it, i) => {
+      const src = it.blob ? (it.prev || (it.prev = URL.createObjectURL(it.blob))) : it.url;
+      return `<div class="pm"><img src="${esc(src)}" alt="${P.cap} ${i + 1}">${i === 0 ? '<span class="pm-main">Ảnh chính</span>' : ''}
+        <div class="pm-bar"><button type="button" data-pl="${i}" aria-label="Chuyển ảnh sang trái" ${i === 0 ? 'disabled' : ''}>◀</button><button type="button" data-pr="${i}" aria-label="Chuyển ảnh sang phải" ${i === n - 1 ? 'disabled' : ''}>▶</button><button type="button" data-px="${i}" aria-label="Xóa ảnh này">✕</button></div></div>`;
+    }).join('')}</div>` : `<p class="mute" style="margin:0">Chưa có ${P.name}</p>`}
+      <div class="row" style="margin-top:8px"><label class="btn" style="margin:0;cursor:pointer${n >= MAX_PROFILE_PHOTOS ? ';opacity:.5;pointer-events:none' : ''}">Thêm ${P.name}<input type="file" accept="image/*" multiple hidden></label></div>
+      <span class="hint">${note || `Chọn được nhiều ảnh một lúc (tối đa ${MAX_PROFILE_PHOTOS} ảnh). Mỗi ảnh tự nén sang WebP, chỉ còn khoảng vài chục KB. Bấm Lưu để cập nhật.`}</span>`;
+    box.querySelector('input').onchange = async e => {
+      const fs = [...e.target.files].slice(0, MAX_PROFILE_PHOTOS - st.items.length); e.target.value = ''; if (!fs.length) return;
+      st.busy++; draw('Đang nén ảnh…');
+      let bad = 0;
+      for (const f of fs) {
+        try { st.items.push({ blob: await packImage(f, P.side, P.bytes) }); } catch (err) { bad++; }
+      }
+      st.busy--; draw(bad ? `${bad} ảnh không đọc được (hãy dùng JPG hoặc PNG).` : '');
+    };
+    box.querySelectorAll('[data-px]').forEach(b => b.onclick = () => { st.items.splice(+b.dataset.px, 1); draw('Ảnh sẽ bị xóa khi bấm Lưu.'); });
+    const mv = (i, d) => { const j = i + d; if (j < 0 || j >= st.items.length) return; [st.items[i], st.items[j]] = [st.items[j], st.items[i]]; draw(); };
+    box.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => mv(+b.dataset.pl, -1));
+    box.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => mv(+b.dataset.pr, 1));
+  };
+  draw();
+  return st;
+}
+const profileChanged = st => st.items.some(it => it.blob) || st.items.length !== st.orig.length || st.items.some((it, i) => it.url !== st.orig[i]);
+// Lưu ảnh profile: tải ảnh mới lên → cập nhật dòng thành viên → rồi mới xóa ảnh cũ khỏi kho. Không đổi gì thì bỏ qua.
+async function saveProfilePhotos(id, st) {
+  if (st.busy) throw new Error('Ảnh đang được nén, đợi một chút rồi bấm Lưu lại.');
+  if (!profileChanged(st)) return;
+  const urls = [];
+  for (const it of st.items) urls.push(it.blob ? await uploadPhoto(id, it.blob, 'profile') : it.url);
+  await run(sb.from('members').update({ profile_photos: urls, profile_photo: urls[0] || null }).eq('id', id));
+  const keep = new Set(urls);
+  for (const u of st.orig) if (!keep.has(u)) removeAvatarFiles(u);
+}
+// Thư viện ảnh profile trong hồ sơ: cuộn ngang, bấm vào để xem ảnh lớn
+const profileGalleryHTML = m => {
+  const L = profilePhotos(m); if (!L.length) return '';
+  return `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO.profile.cap}${L.length > 1 ? ` (${L.length})` : ''}</p><div class="pgal${L.length === 1 ? ' one' : ''}">${L.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="Xem ảnh profile ${i + 1} lớn"><img src="${esc(u)}" alt="${PHOTO.profile.cap} ${i + 1} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>`).join('')}</div>`;
+};
+
 // Xóa ảnh cũ trong kho: đường dẫn lấy từ link công khai; ảnh nhỏ có đuôi _t. Lỗi bị bỏ qua (ảnh thừa không ảnh hưởng hoạt động).
 const avatarPath = u => (/\/avatars\/([^/?]+\.(?:jpg|webp))(\?.*)?$/.exec(u || '') || [])[1] || null;
 const thumbPath = p => p.replace(/\.(jpg|webp)$/, '_t.$1');
@@ -247,7 +297,7 @@ async function removeAvatarFiles(url) {
 // Tìm tệp trong kho ảnh mà không thành viên nào còn dùng (cần S.M đã tải đủ)
 async function findOrphanAvatars() {
   if (!S.M.length) throw new Error('Chưa tải dữ liệu thành viên');
-  const used = new Set(S.M.flatMap(m => [m.avatar_url, m.profile_photo, m.grave_photo]).map(avatarPath).filter(Boolean).flatMap(p => [p, thumbPath(p)]));
+  const used = new Set(S.M.flatMap(m => [m.avatar_url, ...profilePhotos(m), m.grave_photo]).map(avatarPath).filter(Boolean).flatMap(p => [p, thumbPath(p)]));
   let all = [], off = 0;
   for (;;) {
     const { data, error } = await sb.storage.from('avatars').list('', { limit: 1000, offset: off });

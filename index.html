@@ -672,7 +672,7 @@ function profile(m) {
       : m.deceased ? line('Mất', 'chưa rõ ngày') : ''}
     ${isDinh(m) ? line('Suất đinh', 'Có') : ''}
     ${g ? line('Ngày giỗ', `<b>${p2(g.ld)}/${p2(g.lm)} âm lịch</b> · sắp tới ${solarText(g.date)} dương lịch`) : ''}
-    ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}${photoHTML(m, 'profile')}${photoHTML(m, 'grave')}</div>
+    ${line('Cha mẹ', esc(ps.join(', ')))}${line('Vợ/chồng', esc(sp.join(', ')))}${m.bio ? `<p style="margin-top:12px">${esc(m.bio).replace(/\n/g, '<br>')}</p>` : ''}${profileGalleryHTML(m)}${photoHTML(m, 'grave')}</div>
     <div class="row">${gu ? `<a class="btn primary" href="${esc(gu)}" target="_blank" rel="noopener">${ic('pin', 18)} Xem mộ phần trên Google Maps</a>` : ''}<button id="b_view">Xem trên cây</button><button id="b_branch">Xem nhánh này</button><button id="b_rel">Mối quan hệ</button><button id="b_req">Đề xuất thêm người thân</button><button id="b_close">Đóng</button></div>`;
 }
 // Đổi thứ tự vợ/chồng (Vợ 1, 2, 3 trên cây) bằng nút ↑ ↓; lưu vào marriages.ord
@@ -765,7 +765,7 @@ function panel() {
     <label class="chk"><input type="checkbox" id="f_hidegio" ${m.hide_gio ? 'checked' : ''}> Ẩn giỗ của người này (Trang chủ và mục Ngày giỗ)</label>
     <label>Vị trí mộ phần (dán link Google Maps, tọa độ hoặc địa chỉ)<input id="f_grave" placeholder="VD: https://maps.app.goo.gl/… hoặc 21.0285, 105.8542" value="${esc(m.grave_map)}"><span class="hint" id="h_grave"></span></label>
     <button type="button" id="b_here">Lấy vị trí hiện tại của tôi làm vị trí mộ</button>
-    <div class="gwrap"><b>Ảnh profile (ảnh của thành viên)</b><div id="pbox"></div></div>
+    <div class="gwrap"><b>Ảnh profile (ảnh của thành viên, có thể nhiều ảnh)</b><div id="pbox"></div></div>
     <div class="gwrap"><b>Ảnh mộ phần</b><div id="gbox"></div></div>
     <label>Tiểu sử<textarea id="f_bio" rows="4">${esc(m.bio)}</textarea></label>
     <label>Ảnh chân dung<input id="f_photo" type="file" accept="image/*"></label>
@@ -779,7 +779,7 @@ function panel() {
     const lh = () => $('h_lunar').textContent = lunarHint($('f_lunar').value), gh = () => $('h_grave').innerHTML = graveLink($('f_grave').value);
     $('f_lunar').oninput = lh; $('f_grave').oninput = gh; lh(); gh();
     $('b_here').onclick = () => useHere($('f_grave'));
-    PP = photoPicker($('pbox'), m.profile_photo, 'profile'); GP = photoPicker($('gbox'), m.grave_photo, 'grave');
+    PP = multiPhotoPicker($('pbox'), profilePhotos(m)); GP = photoPicker($('gbox'), m.grave_photo, 'grave');
     wireEditor(m);
     if ($('sibBox')) $('sibBox').onclick = e => {
       if (e.target.closest('#sibReset')) return resetSib(m);
@@ -814,17 +814,16 @@ function wireEditor(m) {
     if (dy.err) return alert(dy.err);
     if ((dy.y != null && !hasCol('death_year')) || (by.y != null && !hasCol('birth_year'))) return alert(NEED_SQL);
     if ($('f_hidegio').checked !== !!m.hide_gio && !hasCol('hide_gio')) return alert(NEED_SQL_ORD);
-    if ([[PP, 'profile_photo'], [GP, 'grave_photo']].some(([st, c]) => (st.blob || st.remove) && !hasCol(c))) return alert(NEED_SQL_PHOTO);
+    if ((profileChanged(PP) && !hasCol('profile_photos')) || ((GP.blob || GP.remove) && !hasCol('grave_photo'))) return alert(NEED_SQL_PHOTO);
     const f = $('f_photo').files[0];
     const avatar_url = f ? await uploadAvatar(m.id, f) : m.avatar_url;
     await run(sb.from('members').update({ ...(hasCol('hide_gio') ? { hide_gio: $('f_hidegio').checked } : {}), ...(hasCol('death_year') ? { death_year: dy.y } : {}), ...(hasCol('birth_year') ? { birth_year: by.y } : {}), full_name: $('f_name').value.trim() || m.full_name, alias_name: $('f_alias').value || null, gender: $('f_gender').value,
       generation: +$('f_gen').value || null, birth_date: $('f_birth').value || null, death_date: $('f_death').value || null,
       death_lunar: lp ? lunarStr(lp) : null, deceased: $('f_dead').checked, grave_map: $('f_grave').value.trim() || null, bio: $('f_bio').value || null, avatar_url }).eq('id', m.id));
     if (f) removeAvatarFiles(m.avatar_url);   // đã lưu xong mới xóa ảnh cũ
-    for (const [st, kind] of [[PP, 'profile'], [GP, 'grave']]) {   // ảnh profile, ảnh mộ: undefined = không đổi
-      const nu = await savePhoto(m.id, st, kind);
-      if (nu !== undefined) { await run(sb.from('members').update({ [PHOTO[kind].col]: nu }).eq('id', m.id)); removeAvatarFiles(st.url); }
-    }
+    await saveProfilePhotos(m.id, PP);   // nhiều ảnh profile
+    const nu = await savePhoto(m.id, GP, 'grave');   // ảnh mộ: undefined = không đổi
+    if (nu !== undefined) { await run(sb.from('members').update({ grave_photo: nu }).eq('id', m.id)); removeAvatarFiles(GP.url); }
     await refresh();
   };
   $('b_child').onclick = async () => {
@@ -851,7 +850,7 @@ function wireEditor(m) {
   };
   $('b_del').onclick = async () => {
     if (!confirm(`Xóa “${m.full_name}”? Các quan hệ liên quan cũng bị xóa.`)) return;
-    const dlg = $('side'); await run(sb.from('members').delete().eq('id', m.id)); removeAvatarFiles(m.avatar_url); removeAvatarFiles(m.grave_photo); removeAvatarFiles(m.profile_photo); dlg.close(); await refresh();
+    const dlg = $('side'); await run(sb.from('members').delete().eq('id', m.id)); removeAvatarFiles(m.avatar_url); removeAvatarFiles(m.grave_photo); profilePhotos(m).forEach(removeAvatarFiles); dlg.close(); await refresh();
   };
 }
 // ---------- Bản đồ mộ phần (Leaflet + OpenStreetMap) ----------
