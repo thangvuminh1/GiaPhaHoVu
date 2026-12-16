@@ -167,3 +167,21 @@ grant insert on public.member_requests to anon;
 grant select, insert, update, delete on public.member_requests to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- Ảnh mộ phần, ảnh profile + quyền xóa ảnh + giới hạn dung lượng kho ảnh (xem update-photo.sql)
+alter table members add column if not exists grave_photo text;
+alter table members add column if not exists profile_photo text;
+
+drop policy if exists "avatars delete" on storage.objects;
+create policy "avatars delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and my_role() in ('admin','editor'));
+
+update storage.buckets
+   set file_size_limit = 409600, allowed_mime_types = array['image/webp','image/jpeg']
+ where id = 'avatars';
+
+notify pgrst, 'reload schema';
+
+-- Chọn người nối Chi Trưởng (xem update-truong.sql)
+alter table members add column if not exists truong_child uuid references members(id) on delete set null;
+notify pgrst, 'reload schema';

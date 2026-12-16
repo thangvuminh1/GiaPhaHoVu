@@ -89,7 +89,11 @@ const NEED_SQL_APPROVAL = 'Chưa có bảng thông báo / đề xuất thành vi
 // Như run() nhưng báo lỗi dễ hiểu khi chưa chạy update-approval.sql
 async function runA(p) {
   const { data, error } = await p;
-  if (error) { alert(/does not exist|schema cache|relation/i.test(error.message) ? NEED_SQL_APPROVAL : 'Lỗi: ' + error.message); throw error; }
+  if (error) {
+    const raw = [error.message, error.code, error.details, error.hint].filter(Boolean).join(' | ');
+    alert((/does not exist|schema cache|relation/i.test(error.message) ? NEED_SQL_APPROVAL : 'Lỗi: ' + error.message) + '\n\nChi tiết kỹ thuật: ' + raw);
+    throw error;
+  }
   return data;
 }
 const NEED_SQL_ORD = 'Chưa có cột thứ tự. Mở Supabase → SQL Editor, chạy lệnh trong file update-order.sql rồi thử lại.';
@@ -143,8 +147,9 @@ function useHere(input) {
   navigator.geolocation.getCurrentPosition(p => { input.value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; input.dispatchEvent(new Event('input')); },
     () => alert('Không lấy được vị trí. Hãy cho phép trang web truy cập vị trí.'), { enableHighAccuracy: true, timeout: 15000 });
 }
-// Ảnh tải lên có 2 bản: "<id>-<ts>.jpg" (600px) và "<id>-<ts>_t.jpg" (160px)
-const thumbOf = u => /\/avatars\/[^/?]+-\d+\.jpg(\?.*)?$/.test(u) ? u.replace(/\.jpg(\?.*)?$/, '_t.jpg') : null;
+// Ảnh đại diện có 2 bản: "<id>-<ts>.webp" (400px) và "<id>-<ts>_t.webp" (128px). Ảnh cũ đuôi .jpg vẫn dùng bình thường.
+// Ảnh mộ chỉ có 1 bản: "<id>-g<ts>.webp" (960px).
+const thumbOf = u => /\/avatars\/[^/?]+-\d+\.(jpg|webp)(\?.*)?$/.test(u) ? u.replace(/\.(jpg|webp)(\?.*)?$/, '_t.$1') : null;
 // Hoa sen: biểu tượng người đã mất
 const lotus = (s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="#e8678a" role="img" aria-label="Đã mất"><path d="M12 3.5c2.3 2.7 2.9 6 0 9.8-2.9-3.8-2.3-7.1 0-9.8zM4.5 8.5c3.3.2 6 2.7 7 6.8-3.6.2-6.4-1.9-7-6.8zm15 0c-3.3.2-6 2.7-7 6.8 3.6.2 6.4-1.9 7-6.8zM3.5 16.5c2.8 2.6 5.4 3.5 8.5 3.5s5.7-.9 8.5-3.5c-3.6-.7-5.6.6-8.5.6s-4.9-1.300-8.500-.600z"/></svg>`;
 // Ảnh đại diện nằm trong khung tròn (khung vẽ đè lên viền ảnh)
@@ -158,6 +163,26 @@ function avatarInner(m, size = 44) {
   const ch = (m.full_name || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase();
   return `<div class="ava ph ${m.gender === 'female' ? 'f' : ''}" style="${st};font-size:${Math.round(size * .42)}px">${esc(ch)}</div>`;
 }
+// ---------- Ảnh profile và ảnh mộ: tiết kiệm dung lượng ----------
+// Nén sang WebP (trình duyệt không hỗ trợ thì JPEG), tự hạ chất lượng rồi thu nhỏ dần cho tới khi nhẹ hơn ngưỡng maxBytes.
+const toBlob = (c, q) => new Promise(res => c.toBlob(b => b && b.type === 'image/webp' ? res(b) : c.toBlob(res, 'image/jpeg', q), 'image/webp', q));
+async function packImage(file, maxSide, maxBytes) {
+  const bmp = await createImageBitmap(file);
+  let sc = Math.min(1, maxSide / Math.max(bmp.width, bmp.height)), blob = null;
+  for (let t = 0; t < 4; t++) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * sc)); c.height = Math.max(1, Math.round(bmp.height * sc));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    for (let q = .8; q > .3; q -= .1) { blob = await toBlob(c, q); if (blob.size <= maxBytes) { bmp.close && bmp.close(); return blob; } }
+    sc *= .8;
+  }
+  bmp.close && bmp.close();
+  return blob;
+}
+const extOf = b => b.type === 'image/webp' ? 'webp' : 'jpg';
+const kb = n => Math.max(1, Math.round(n / 1024)) + ' KB';
+const upOpt = blob => ({ contentType: blob.type, upsert: true, cacheControl: '31536000' });   // tên tệp có mốc thời gian nên cache 1 năm, đỡ tốn băng thông
+// Ảnh đại diện (avatar): giữ nguyên như bản gốc, JPEG 600px + bản nhỏ 160px
 async function resizeImage(file, max = 600) {
   const bmp = await createImageBitmap(file);
   const r = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -173,17 +198,56 @@ async function uploadAvatar(id, file) {
   await sb.storage.from('avatars').upload(`${base}_t.jpg`, thumb, { contentType: 'image/jpeg', upsert: true });   // lỗi bản nhỏ không chặn việc lưu, giao diện tự dùng ảnh gốc
   return sb.storage.from('avatars').getPublicUrl(`${base}.jpg`).data.publicUrl;
 }
+// Ảnh profile và ảnh mộ (mới): mỗi ảnh một bản WebP nhẹ, đặt tên "<id>-p<ts>.webp" / "<id>-g<ts>.webp"
+const PHOTO = {
+  profile: { tag: 'p', col: 'profile_photo', side: 720, bytes: 70 * 1024, name: 'ảnh profile', cap: 'Ảnh profile' },
+  grave: { tag: 'g', col: 'grave_photo', side: 960, bytes: 90 * 1024, name: 'ảnh mộ', cap: 'Ảnh mộ phần' }
+};
+async function uploadPhoto(id, blob, kind) {
+  const path = `${id}-${PHOTO[kind].tag}${Date.now()}.${extOf(blob)}`;
+  await run(sb.storage.from('avatars').upload(path, blob, upOpt(blob)));
+  return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+}
+const NEED_SQL_PHOTO = 'Cơ sở dữ liệu chưa có cột ảnh. Mở Supabase → SQL Editor, chạy lệnh trong file update-photo.sql rồi tải lại trang (Ctrl+F5).';
+// Ô chọn ảnh: nén ngay khi chọn và cho biết dung lượng sau nén. Trả về trạng thái { blob, remove, url }.
+function photoPicker(box, url, kind) {
+  const P = PHOTO[kind], st = { blob: null, remove: false, url: url || null };
+  const draw = (note = '') => {
+    const src = st.blob ? URL.createObjectURL(st.blob) : (!st.remove && st.url) || '';
+    box.innerHTML = `${src ? `<img class="gpv" src="${esc(src)}" alt="${P.cap}">` : `<p class="mute" style="margin:0">Chưa có ${P.name}</p>`}
+      <div class="row" style="margin-top:8px"><label class="btn" style="margin:0;cursor:pointer">${src ? 'Đổi' : 'Chọn'} ${P.name}<input type="file" accept="image/*" hidden></label>${src ? `<button type="button" data-grm>Xóa ${P.name}</button>` : ''}</div>
+      <span class="hint">${note || 'Ảnh tự nén sang WebP, chỉ còn khoảng vài chục KB.'}</span>`;
+    box.querySelector('input').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      draw('Đang nén ảnh…');
+      try { st.blob = await packImage(f, P.side, P.bytes); st.remove = false; draw(`Đã nén từ ${kb(f.size)} còn ${kb(st.blob.size)}. Bấm Lưu để cập nhật.`); }
+      catch (err) { st.blob = null; draw('Không đọc được ảnh này, hãy thử ảnh JPG hoặc PNG.'); }
+    };
+    const rm = box.querySelector('[data-grm]');
+    if (rm) rm.onclick = () => { st.blob = null; st.remove = true; draw(`${P.cap} sẽ bị xóa khi bấm Lưu.`); };
+  };
+  draw();
+  return st;
+}
+// Lưu thay đổi một ảnh: trả về URL mới, null nếu đã xóa, undefined nếu không đổi gì
+async function savePhoto(id, st, kind) {
+  if (st.blob) return uploadPhoto(id, st.blob, kind);
+  if (st.remove && st.url) return null;
+  return undefined;
+}
+const photoHTML = (m, kind) => m[PHOTO[kind].col] ? `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO[kind].cap}</p><a class="gphoto" style="margin-top:6px" href="${esc(m[PHOTO[kind].col])}" target="_blank" rel="noopener" aria-label="Xem ${PHOTO[kind].name} lớn"><img src="${esc(m[PHOTO[kind].col])}" alt="${PHOTO[kind].cap} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
 
-// Xóa ảnh cũ trong kho: đường dẫn lấy từ link công khai; ảnh nhỏ có đuôi _t.jpg. Lỗi bị bỏ qua (ảnh thừa không ảnh hưởng hoạt động).
-const avatarPath = u => (/\/avatars\/([^/?]+\.jpg)(\?.*)?$/.exec(u || '') || [])[1] || null;
+// Xóa ảnh cũ trong kho: đường dẫn lấy từ link công khai; ảnh nhỏ có đuôi _t. Lỗi bị bỏ qua (ảnh thừa không ảnh hưởng hoạt động).
+const avatarPath = u => (/\/avatars\/([^/?]+\.(?:jpg|webp))(\?.*)?$/.exec(u || '') || [])[1] || null;
+const thumbPath = p => p.replace(/\.(jpg|webp)$/, '_t.$1');
 async function removeAvatarFiles(url) {
   const p = avatarPath(url); if (!p) return;
-  try { await sb.storage.from('avatars').remove([p, p.replace(/\.jpg$/, '_t.jpg')]); } catch (e) { console.warn('Không xóa được ảnh cũ', e); }
+  try { await sb.storage.from('avatars').remove([p, thumbPath(p)]); } catch (e) { console.warn('Không xóa được ảnh cũ', e); }
 }
 // Tìm tệp trong kho ảnh mà không thành viên nào còn dùng (cần S.M đã tải đủ)
 async function findOrphanAvatars() {
   if (!S.M.length) throw new Error('Chưa tải dữ liệu thành viên');
-  const used = new Set(S.M.map(m => avatarPath(m.avatar_url)).filter(Boolean).flatMap(p => [p, p.replace(/\.jpg$/, '_t.jpg')]));
+  const used = new Set(S.M.flatMap(m => [m.avatar_url, m.profile_photo, m.grave_photo]).map(avatarPath).filter(Boolean).flatMap(p => [p, thumbPath(p)]));
   let all = [], off = 0;
   for (;;) {
     const { data, error } = await sb.storage.from('avatars').list('', { limit: 1000, offset: off });
