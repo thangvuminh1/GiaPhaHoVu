@@ -191,3 +191,32 @@ alter table members add column if not exists profile_photos text[] not null defa
 update members set profile_photos = array[profile_photo]
  where profile_photo is not null and profile_photo <> '' and coalesce(array_length(profile_photos, 1), 0) = 0;
 notify pgrst, 'reload schema';
+
+-- Bảo mật ngày sinh: khách / "Chỉ xem" chỉ thấy năm sinh (xem update-privacy.sql)
+create table if not exists member_birth (
+  member_id uuid primary key references members(id) on delete cascade,
+  birth_date date not null
+);
+alter table member_birth enable row level security;
+
+drop policy if exists "staff read birth" on member_birth;
+drop policy if exists "staff write birth" on member_birth;
+create policy "staff read birth"  on member_birth for select to authenticated using (my_role() in ('admin','editor'));
+create policy "staff write birth" on member_birth for all    to authenticated using (my_role() in ('admin','editor')) with check (my_role() in ('admin','editor'));
+
+revoke all on public.member_birth from anon;
+grant select, insert, update, delete on public.member_birth to authenticated;
+
+-- Chuyển dữ liệu cũ (chỉ chạy được khi members còn cột birth_date), giữ lại NĂM SINH ở members.birth_year để hiển thị công khai
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'members' and column_name = 'birth_date') then
+    insert into member_birth (member_id, birth_date)
+      select id, birth_date from members where birth_date is not null
+      on conflict (member_id) do update set birth_date = excluded.birth_date;
+    update members set birth_year = extract(year from birth_date)::int where birth_date is not null;
+    alter table members drop column birth_date;
+  end if;
+end $$;
+
+
+notify pgrst, 'reload schema';

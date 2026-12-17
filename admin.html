@@ -269,7 +269,7 @@ $('mf').onsubmit = async e => {
   btn.disabled = true;
   try {
     const o = { full_name: f.full_name.value.trim(), alias_name: f.alias_name.value || null, gender: f.gender.value, generation: +f.generation.value || null,
-      birth_date: f.birth_date.value || null, death_date: f.death_date.value || null, death_lunar: lp ? lunarStr(lp) : null, deceased: f.deceased.checked, grave_map: f.grave_map.value.trim() || null, bio: f.bio.value || null };
+      ...birthPatch(f.birth_date.value), death_date: f.death_date.value || null, death_lunar: lp ? lunarStr(lp) : null, deceased: f.deceased.checked, grave_map: f.grave_map.value.trim() || null, bio: f.bio.value || null };
     if (hasCol('death_year')) o.death_year = dy.y;
     if (hasCol('birth_year')) o.birth_year = by.y;
     const cur = F.id ? spousesOf(F.id) : [];
@@ -277,6 +277,7 @@ $('mf').onsubmit = async e => {
     const oldAvatar = F.id ? get(F.id)?.avatar_url : null;
     if (id) await run(sb.from('members').update(o).eq('id', id));
     else id = (await run(sb.from('members').insert(o).select().single())).id;
+    await saveBirth(id, f.birth_date.value);   // ngày sinh đầy đủ lưu ở bảng riêng, chỉ admin/biên tập đọc được
     if (F.file) { await run(sb.from('members').update({ avatar_url: await uploadAvatar(id, F.file) }).eq('id', id)); removeAvatarFiles(oldAvatar); }
     await saveProfilePhotos(id, F.p);   // nhiều ảnh profile
     const nu = await savePhoto(id, F.g, 'grave');   // ảnh mộ: undefined = không đổi

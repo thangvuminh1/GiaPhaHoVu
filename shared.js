@@ -50,6 +50,23 @@ async function fetchAll(table) {
 }
 async function loadAll() {
   [S.M, S.PC, S.MR] = await Promise.all([fetchAll('members'), fetchAll('parent_child'), fetchAll('marriages')]);
+  // Bảo mật ngày sinh: ngày sinh đầy đủ nằm ở bảng riêng member_birth, chỉ admin/biên tập đọc được (xem update-privacy.sql).
+  // Khách và tài khoản "Chỉ xem" chỉ nhận được năm sinh (members.birth_year); S.birthTbl = false khi chưa chạy update-privacy.sql.
+  S.birthTbl = false;
+  if (canEdit()) {
+    const { data, error } = await sb.from('member_birth').select('member_id, birth_date');
+    if (!error) {
+      S.birthTbl = true;
+      const bd = new Map(data.map(r => [r.member_id, r.birth_date]));
+      S.M.forEach(m => { if (bd.has(m.id)) m.birth_date = bd.get(m.id); });
+    }
+  }
+}
+// Lưu ngày sinh: vào bảng riêng nếu đã chạy update-privacy.sql, không thì (bản cũ) ghi thẳng vào members
+const birthPatch = iso => S.birthTbl ? {} : { birth_date: iso || null };
+async function saveBirth(id, iso) {
+  if (!S.birthTbl) return;
+  await run(iso ? sb.from('member_birth').upsert({ member_id: id, birth_date: iso }) : sb.from('member_birth').delete().eq('member_id', id));
 }
 const get = id => S.M.find(m => m.id === id);
 const parentsOf = id => S.PC.filter(p => p.child_id === id).map(p => p.parent_id);
@@ -99,7 +116,7 @@ async function runA(p) {
 const NEED_SQL_ORD = 'Chưa có cột thứ tự. Mở Supabase → SQL Editor, chạy lệnh trong file update-order.sql rồi thử lại.';
 // Năm sinh khi chỉ biết năm: bỏ trống được; nếu đã có ngày sinh đầy đủ thì năm lấy từ ngày đó
 function readBirthYear(raw, birthIso) {
-  if (birthIso) return { y: null };
+  if (birthIso) return { y: +String(birthIso).slice(0, 4) };   // năm sinh công khai luôn lấy từ ngày sinh
   const v = String(raw ?? '').trim(); if (!v) return { y: null };
   const y = +v;
   if (!/^\d{4}$/.test(v) || y < 1000 || y > new Date().getFullYear()) return { err: 'Năm sinh cần là số 4 chữ số hợp lý, ví dụ 1950. Có thể để trống nếu chưa rõ.' };

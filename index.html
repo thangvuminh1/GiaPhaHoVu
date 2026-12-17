@@ -665,7 +665,7 @@ function profile(m) {
   return `<div class="prof"><div style="display:flex;justify-content:center">${avatarHTML(m, 120)}</div>
     <h2 style="text-align:center;margin:12px 0 4px">${esc(m.full_name)}</h2>${goldTag(m)}${m.alias_name ? `<p class="mute" style="text-align:center">${esc(m.alias_name)}</p>` : ''}
     ${line('Đời thứ', m.generation)}
-    ${line('Sinh', m.birth_date ? `${fmt(m.birth_date)}${lb ? ` <span class="mute">(âm lịch ${lb.text})</span>` : ''}` : m.birth_year ? `năm ${m.birth_year} <span class="mute">(chưa rõ ngày)</span>` : '')}
+    ${line('Sinh', m.birth_date ? `${fmt(m.birth_date)}${lb ? ` <span class="mute">(âm lịch ${lb.text})</span>` : ''}` : m.birth_year ? `năm ${m.birth_year}${canEdit() ? ' <span class="mute">(chưa rõ ngày)</span>' : ''}` : '')}
     ${m.death_date ? line('Mất', `${fmt(m.death_date)}${ld ? ` <span class="mute">(âm lịch ${ld.text})</span>` : ''}`)
       : lp ? line('Mất (âm lịch)', `${lunarStr(lp)}${lp.y ? ` <span class="mute">(năm ${canChi(lp.y)})</span>` : ''}${m.death_year ? ` · năm ${m.death_year}` : ''}`)
       : m.death_year ? line('Mất', `năm ${m.death_year} <span class="mute">(chưa rõ ngày)</span>`)
@@ -818,8 +818,9 @@ function wireEditor(m) {
     const f = $('f_photo').files[0];
     const avatar_url = f ? await uploadAvatar(m.id, f) : m.avatar_url;
     await run(sb.from('members').update({ ...(hasCol('hide_gio') ? { hide_gio: $('f_hidegio').checked } : {}), ...(hasCol('death_year') ? { death_year: dy.y } : {}), ...(hasCol('birth_year') ? { birth_year: by.y } : {}), full_name: $('f_name').value.trim() || m.full_name, alias_name: $('f_alias').value || null, gender: $('f_gender').value,
-      generation: +$('f_gen').value || null, birth_date: $('f_birth').value || null, death_date: $('f_death').value || null,
+      generation: +$('f_gen').value || null, ...birthPatch($('f_birth').value), death_date: $('f_death').value || null,
       death_lunar: lp ? lunarStr(lp) : null, deceased: $('f_dead').checked, grave_map: $('f_grave').value.trim() || null, bio: $('f_bio').value || null, avatar_url }).eq('id', m.id));
+    await saveBirth(m.id, $('f_birth').value);   // ngày sinh đầy đủ lưu ở bảng riêng, chỉ admin/biên tập đọc được
     if (f) removeAvatarFiles(m.avatar_url);   // đã lưu xong mới xóa ảnh cũ
     await saveProfilePhotos(m.id, PP);   // nhiều ảnh profile
     const nu = await savePhoto(m.id, GP, 'grave');   // ảnh mộ: undefined = không đổi
