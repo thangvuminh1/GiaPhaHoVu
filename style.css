@@ -251,3 +251,11 @@ label.chk input{width:auto;margin:0}
 .gold-thread .gg{stroke:rgba(40,0,0,.85);stroke-width:11}
 .gold-thread .gl{stroke:#fffaf0;stroke-width:6}
 .goldtag{display:inline-block;padding:3px 12px;border-radius:12px;background:#fffaf0;color:#8a0f0f;border:1.5px solid #8a0f0f;font-size:12px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+
+/* Nút quay lại nổi (các trang con) */
+.backfab{position:fixed;z-index:22;left:14px;bottom:calc(86px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:4px;padding:10px 16px 10px 10px;border-radius:999px;background:var(--blue);color:#fff;font-weight:600;font-size:14px;box-shadow:0 8px 20px rgba(120,30,20,.35);border:2px solid var(--amber)}
+.backfab:active{transform:scale(.96)}
+.search .sic{display:flex;flex:none}
+
+/* Hai nút cuối hộp thoại đề xuất luôn cố định ở đáy */
+.stickyrow{position:sticky;bottom:0;z-index:5;margin:12px -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line);border-radius:0 0 24px 24px;box-shadow:0 -6px 14px rgba(120,30,20,.10)}

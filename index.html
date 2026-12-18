@@ -55,10 +55,10 @@
     <label>Số điện thoại / Zalo / email để quản trị viên liên hệ xác minh (không bắt buộc)<input name="contact" maxlength="120"></label>
     <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <p id="rMsg" class="hint"></p>
-    <div class="row"><button class="primary" type="submit" id="rSend">Gửi đề xuất</button><button type="button" id="rClose">Đóng</button></div>
   </form>
   <h3 class="sec" id="myReqsH">Đề xuất của tôi</h3>
   <div class="list" id="myReqs"></div>
+  <div class="row stickyrow"><button class="primary" type="submit" form="rf" id="rSend">Gửi đề xuất</button><button type="button" id="rClose">Đóng</button></div>
 </dialog>
 <dialog id="side" class="sheetdlg"><div class="dlg-in" id="sideBody"></div></dialog>
 
@@ -76,12 +76,14 @@
   </section>
   <section id="v-map" class="sheet" hidden>
     <h2>Bản đồ mộ phần</h2>
+    <div class="search"><span class="sic"></span><input id="mq" type="search" placeholder="Tìm mộ phần theo tên, không cần dấu" autocomplete="off"></div>
     <div id="map"></div>
     <p class="mute" id="mapNote"></p>
     <div class="list" id="mlist"></div>
   </section>
   <section id="v-gio" class="sheet" hidden>
     <h2>Ngày giỗ theo âm lịch</h2>
+    <div class="search"><span class="sic"></span><input id="gq" type="search" placeholder="Tìm ngày giỗ theo tên, không cần dấu" autocomplete="off"></div>
     <div class="list" id="glist"></div>
     <div id="ghid"></div>
   </section>
@@ -96,6 +98,7 @@
   <section id="v-dinh" class="sheet" hidden>
     <h2>Suất đinh</h2>
     <div id="dsum"></div>
+    <div class="search"><span class="sic"></span><input id="dlq" type="search" placeholder="Tìm trong danh sách suất đinh" autocomplete="off"></div>
     <div class="list" id="dlist"></div>
     <div id="dtools" hidden>
       <div id="dout"></div>
@@ -113,6 +116,7 @@
   <button data-v="gio">__cal__Ngày giỗ</button>
   <button id="navAcc">__user__Tài khoản</button>
 </div>
+<button class="backfab" id="backFab" aria-label="Quay lại trang chủ" hidden></button>
 <div class="barwrap"><button class="fab" id="fab" aria-label="Tìm kiếm">__search__</button></div>
 
 <script src="config.js"></script>
@@ -123,6 +127,8 @@
 document.getElementById('bar').innerHTML = document.getElementById('bar').innerHTML.replace(/__(\w+)__/g, (_, n) => ic(n, 22));
 document.querySelector('.barwrap').innerHTML = document.querySelector('.barwrap').innerHTML.replace(/__(\w+)__/g, (_, n) => ic(n, 26));
 $('sIc').innerHTML = ic('search', 20);
+document.querySelectorAll('.sic').forEach(e => e.innerHTML = ic('search', 20));
+$('backFab').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Quay lại</span>';
 $('loginBtn').innerHTML = ic('login', 22);
 $('accBtn').innerHTML = ic('user', 22);
 
@@ -131,10 +137,12 @@ const T0 = new Date();
 { const [ld, lm, ly] = solarToLunar(T0.getDate(), T0.getMonth() + 1, T0.getFullYear());
   $('today').textContent = `Hôm nay ${solarText(T0)} dương lịch · ${p2(ld)}/${p2(lm)} âm lịch, năm ${canChi(ly)}`; }
 
+const BACK_VIEWS = ['people', 'rel', 'gio', 'map', 'dinh'];
 function go(v) {
   view = v;
   ['home', 'tree', 'people', 'rel', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== v);
   document.querySelectorAll('#bar [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('backFab').hidden = !BACK_VIEWS.includes(v);   // nút quay lại nổi: hiện ở các trang con, ẩn ở Trang chủ và Cây
   if (v === 'people') $('q').focus();
   if (v === 'map') renderMap();
   window.scrollTo(0, 0);
@@ -142,6 +150,7 @@ function go(v) {
 }
 document.querySelectorAll('#bar [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
 $('fab').onclick = () => go('people');
+$('backFab').onclick = () => go('home');
 const openAccount = () => S.user ? $('acct').showModal() : $('login').showModal();
 $('navAcc').onclick = openAccount;
 $('accBtn').onclick = () => $('acct').showModal();
@@ -323,10 +332,117 @@ function renderTools() {
   const bgLabel = BG_MODES.find(m => m[0] === treeBg)[1];
   const modeLabel = treeMode === 'male' ? 'Hiển thị: Chỉ nam' : 'Hiển thị: Đầy đủ';
   const count = treeMode === 'male' ? `${$('tree').querySelectorAll('.p').length} nam` : `${S.M.length} thành viên`;
-  const common = `<button id="tMode" aria-label="Đổi chế độ hiển thị">${modeLabel}</button><button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><button id="tRoot">Về gốc</button>${zb}<button id="tBg" aria-label="Đổi kiểu nền cây">${bgLabel}</button><button id="tGold" aria-pressed="${goldOn}" aria-label="Chi Trưởng: ${goldOn ? 'đang bật' : 'đang tắt'}" title="Chi Trưởng: nối dòng con trai trưởng">${goldOn ? '★ Bật' : '★ Tắt'}</button>`;
+  const common = `<button id="tMode" aria-label="Đổi chế độ hiển thị">${modeLabel}</button><button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><button id="tRoot">Về gốc</button><button id="tShot" aria-label="Chụp ảnh cây đang hiển thị">Chụp ảnh</button>${zb}<button id="tBg" aria-label="Đổi kiểu nền cây">${bgLabel}</button><button id="tGold" aria-pressed="${goldOn}" aria-label="Chi Trưởng: ${goldOn ? 'đang bật' : 'đang tắt'}" title="Chi Trưởng: nối dòng con trai trưởng">${goldOn ? '★ Bật' : '★ Tắt'}</button>`;
   $('treeTools').innerHTML = focusId && get(focusId)
     ? `<span class="fnote">Nhánh của <b>${esc(get(focusId).full_name)}</b></span><button id="tAll" class="primary">Xem cả họ</button>${common}`
     : `${common}<span class="fnote">${count}</span>`;
+}
+// ---------- Chụp ảnh cây đang hiển thị (ẩn thanh công cụ, nút thu gọn/mở nhánh, viền chọn) ----------
+let shotBusy = false, h2cPromise = null;
+function loadH2C() {   // chỉ tải thư viện chụp ảnh khi bấm lần đầu
+  if (window.html2canvas) return Promise.resolve();
+  return h2cPromise || (h2cPromise = new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+    sc.onload = ok; sc.onerror = () => { h2cPromise = null; no(new Error('Không tải được thư viện chụp ảnh. Kiểm tra kết nối mạng.')); };
+    document.head.appendChild(sc);
+  }));
+}
+// Tải ảnh đại diện về dạng data URL để canvas không bị "nhiễm" (tainted) do ảnh khác nguồn / ảnh cache không có CORS
+async function imgToData(u) {
+  const r = await fetch(u, { mode: 'cors', cache: 'reload', credentials: 'omit' });
+  if (!r.ok) throw new Error('http ' + r.status);
+  const bl = await r.blob();
+  return await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(bl); });
+}
+let cssData;   // style.css với ảnh nền (assets/*) đã nhúng dạng data URL; null = không lấy được
+async function cssWithData() {
+  if (cssData !== undefined) return cssData;
+  try {
+    const css = await (await fetch('style.css', { credentials: 'omit' })).text(), re = /url\(\s*['"]?(assets\/[^'")]+)['"]?\s*\)/g;
+    const urls = [...new Set([...css.matchAll(re)].map(m => m[1]))], map = {};
+    await Promise.all(urls.map(async u => { try { map[u] = await imgToData(new URL(u, location.href).href); } catch (e) {} }));
+    cssData = urls.length && urls.every(u => map[u]) ? css.replace(re, (m, u) => `url(${map[u]})`) : null;
+  } catch (e) { cssData = null; }
+  return cssData;
+}
+async function shotTree() {
+  if (shotBusy) return;
+  const box = $('v-tree'), tr = $('tree'); if (box.hidden || !tr.children.length) return;
+  shotBusy = true;
+  const setLbl = t => { const b = $('tShot'); if (b) { b.textContent = t; b.disabled = t !== 'Chụp ảnh'; } };
+  setLbl('Đang chụp…');
+  let note = '';
+  try {
+    await loadH2C();
+    if (document.fonts?.ready) await document.fonts.ready;
+    const css0 = await cssWithData();
+    // Ảnh đại diện: lấy trước, theo đúng thứ tự trong cây (null = không tải được → thay bằng chữ cái đầu)
+    const imgs = [...tr.querySelectorAll('img')], data = new Array(imgs.length).fill(null), cache = {};
+    let next = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (next < imgs.length) {
+        const i = next++, u = imgs[i].currentSrc || imgs[i].src;
+        if (!u || u.startsWith('data:')) { data[i] = u || null; continue; }
+        try { data[i] = await (cache[u] ||= imgToData(u)); } catch (e) { data[i] = null; }
+      }
+    }));
+    const cs = getComputedStyle(box), z = zoom || 1, H = box.clientHeight;
+    const pt = parseFloat(cs.paddingTop), pb = parseFloat(cs.paddingBottom), pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+    const rect = tr.getBoundingClientRect(), tw = rect.width / z, th = rect.height / z;   // kích thước cây ở 100%
+    const w = Math.ceil(Math.max(box.clientWidth, tw + pl + pr)), h = Math.ceil(th + pt + pb);
+    // Ảnh không quá lớn so với giới hạn của canvas trên điện thoại
+    const scale = Math.max(.2, Math.min(Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(16e6 / (w * h)), 16000 / Math.max(w, h)));
+    const placeholder = img => {   // thay ảnh bằng chữ cái đầu tên, giống ảnh mặc định
+      const nm = (img.closest('.p')?.querySelector('b')?.textContent || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase();
+      const d = img.ownerDocument.createElement('div');
+      d.className = 'ava ph'; d.style.cssText = img.style.cssText + ';font-size:' + Math.round((parseFloat(img.style.width) || 44) * .42) + 'px'; d.textContent = nm;
+      img.replaceWith(d);
+    };
+    // level 0: đầy đủ (ảnh nền + ảnh đại diện nhúng sẵn); 1: bỏ ảnh nền & ảnh đại diện; 2: bỏ thêm mọi biểu tượng SVG
+    const shoot = level => html2canvas(box, {
+      backgroundColor: cs.backgroundColor || '#8a0c0c', useCORS: true, logging: false, scale, windowWidth: w, windowHeight: h, scrollX: 0, scrollY: 0,   // kích thước ảnh lấy theo đúng bản sao
+      onclone: doc => {
+        const b = doc.getElementById('v-tree'), st = doc.createElement('style');
+        st.textContent = level >= 1
+          ? '*,*::before,*::after{background-image:none!important}.treebox{background-color:#9a0b0b!important}.p{background-color:var(--card)!important;border:1.5px solid var(--amber)!important;border-radius:18px!important}'
+          : css0;
+        doc.head.appendChild(st);
+        b.querySelector('.tools')?.remove();                           // ẩn HUD
+        b.querySelectorAll('.tg').forEach(e => e.remove());            // nút +N / −
+        b.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
+        b.classList.remove('drag');
+        [...b.querySelectorAll('#tree img')].forEach((img, i) => {
+          if (level >= 1 || !data[i]) return placeholder(img);
+          img.removeAttribute('onerror'); img.removeAttribute('loading'); img.removeAttribute('crossorigin'); img.src = data[i];
+        });
+        if (level >= 2) b.querySelectorAll('svg').forEach(e => e.remove());
+        Object.assign(b.style, { width: w + 'px', height: 'auto', overflow: 'visible', margin: '0', boxShadow: 'none', borderRadius: '0', position: 'relative' });
+        b.style.setProperty('--H', H + 'px');                          // giữ nguyên khoảng đệm như đang xem
+        const ct = doc.getElementById('tree');
+        ct.style.zoom = '1';                                           // chụp ở 100%, bất kể đang thu phóng
+        ct.querySelector(':scope > .gold-thread')?.remove();
+        drawGold(ct, 1);                                               // vẽ lại đường Chi Trưởng theo đúng bố cục của bản sao (tránh lệch)
+      }
+    });
+    const toBlob = c => new Promise((ok, no) => { try { c.toBlob(ok, 'image/png'); } catch (e) { no(e); } });
+    let blob, level = css0 ? 0 : 1;   // không lấy được CSS để nhúng (VD mở bằng file://) thì bỏ qua mức 0
+    for (; level <= 2; level++) {
+      try { blob = await toBlob(await shoot(level)); break; }
+      catch (e) { console.warn('Chụp ảnh mức ' + level + ' bị chặn:', e); if (e.name !== 'SecurityError' || level === 2) throw e; }
+    }
+    if (!blob) throw new Error('Ảnh quá lớn để tạo trên thiết bị này. Hãy thu gọn bớt nhánh rồi chụp lại.');
+    if (level > 0) note = 'Ảnh được chụp ở chế độ đơn giản (không có ảnh nền' + (level > 1 ? ', ảnh đại diện và biểu tượng' : ' và ảnh đại diện') + ') vì trình duyệt chặn ảnh từ nguồn khác. Nếu mở trang bằng file trên máy, hãy đưa lên hosting (GitHub Pages, Netlify…) để chụp đầy đủ.';
+    const d = new Date(), name = `cay-gia-pha-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {   // điện thoại: mở bảng chia sẻ để lưu vào Ảnh
+      try { await navigator.share({ files: [file], title: 'Cây gia phả' }); return; } catch (e) { if (e.name === 'AbortError') { note = ''; return; } }
+    }
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { alert('Không chụp được ảnh: ' + (e.message || e)); }
+  finally { shotBusy = false; setLbl('Chụp ảnh'); if (note) setTimeout(() => alert(note), 500); }
 }
 // ---------- Chi Trưởng: đường nối đậm từ tổ tiên xuống người nối chi trưởng mỗi đời (bật/tắt, nhớ trên máy) ----------
 let goldOn = true;
@@ -348,12 +464,12 @@ function onGoldLine(id) {   // đi ngược lên: mỗi đời đều là con tr
   return false;
 }
 const goldTag = m => m.gender === 'male' && onGoldLine(m.id) ? '<p style="text-align:center;margin:6px 0 0"><span class="goldtag" title="Chi Trưởng" aria-label="Chi Trưởng">★</span></p>' : '';
-function drawGold() {
-  const tr = $('tree'); if (!tr) return;
+function drawGold(tr = $('tree'), z = zoom || 1) {   // tr, z: cho phép vẽ lại trên bản sao khi chụp ảnh
+  if (!tr) return;
   tr.querySelector(':scope > .gold-thread')?.remove();
   if (!goldOn) return;
   const t = tr.getBoundingClientRect(); if (!t.width) return;   // đang ẩn: sẽ vẽ lại khi hiện (ResizeObserver)
-  const z = zoom || 1, X = v => +((v - t.left) / z).toFixed(1), Y = v => +((v - t.top) / z).toFixed(1);
+  const X = v => +((v - t.left) / z).toFixed(1), Y = v => +((v - t.top) / z).toFixed(1);
   let d = '';
   tr.querySelectorAll('li.ld').forEach(li => {
     const ul = li.parentElement; if (!ul || ul === tr) return;   // người gốc không có đường nối lên
@@ -366,14 +482,15 @@ function drawGold() {
     d += `M${xs} ${ys}V${y1 - r}Q${xs} ${y1} ${xs + sg * r} ${y1}H${xe - sg * r}Q${xe} ${y1} ${xe} ${y1 + r}V${ye}`;
   });
   if (!d) return;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const svg = tr.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'gold-thread'); svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = `<path class="gg" d="${d}"/><path class="gl" d="${d}"/>`;
+  const pa = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';   // ghi thẳng vào thẻ: khi chụp, SVG bị tách thành ảnh riêng nên không còn CSS của trang
+  svg.innerHTML = `<path class="gg" d="${d}" ${pa} stroke="#280000" stroke-opacity=".85" stroke-width="11"/><path class="gl" d="${d}" ${pa} stroke="#fffaf0" stroke-width="6"/>`;
   tr.appendChild(svg);
 }
 {
   let raf = 0;
-  const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawGold); };
+  const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => drawGold()); };
   if (window.ResizeObserver) new ResizeObserver(later).observe($('tree'));   // vẽ lại khi cây đổi kích thước hoặc vừa hiện ra
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
 }
@@ -430,6 +547,7 @@ $('treeTools').onclick = e => {
   else if (id === 'tAll') { focusId = null; renderTree(); centerTree(); }
   else if (id === 'tMode') { setTreeMode(treeMode === 'male' ? 'all' : 'male'); centerTree(); }
   else if (id === 'tRoot') centerTree(true);
+  else if (id === 'tShot') shotTree();
   else if (id === 'tGold') { goldOn = !goldOn; try { localStorage.setItem('gp_gold', goldOn ? 'on' : 'off'); } catch (e) {} renderTools(); drawGold(); }
   else if (id === 'tBg') {
     treeBg = BG_MODES[(BG_MODES.findIndex(m => m[0] === treeBg) + 1) % BG_MODES.length][0];
@@ -451,19 +569,22 @@ function renderPeople() {
 }
 function renderGio() {
   const all = S.M.map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
-  const rows = all.filter(x => !x.m.hide_gio), hid = all.filter(x => x.m.hide_gio);
+  const gk = norm($('gq').value), gids = gk ? new Set(searchMembers(S.M, $('gq').value).map(m => m.id)) : null;   // lọc theo tên, giữ thứ tự theo ngày giỗ
+  const gf = x => !gids || gids.has(x.m.id);
+  const rows = all.filter(x => !x.m.hide_gio && gf(x)), hid = all.filter(x => x.m.hide_gio && gf(x));
   // Người đã ẩn giỗ: chỉ admin/editor thấy, ở cuối danh sách, để hiện lại khi cần
   $('ghid').innerHTML = canEdit() && hid.length ? `<h3 class="sec">Đã ẩn (${hid.length})</h3><div class="list">${hid.map(({ m, g }) => `<div class="drow"><button class="rc" data-id="${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${p2(g.ld)}/${p2(g.lm)} âm lịch</span></span></button><button class="dbtn" data-gshow="${m.id}" aria-label="Hiện lại giỗ của ${esc(m.full_name)}">Hiện lại</button></div>`).join('')}</div>` : '';
   $('glist').innerHTML = rows.map(({ m, g }) => `<button class="rc" data-id="${m.id}"><span class="datebox"><b>${p2(g.ld)}/${p2(g.lm)}</b><small>âm lịch</small></span>
     <span class="t"><b>${esc(m.full_name)}</b><span class="g">${solarText(g.date)} dương lịch</span>
     <small>${g.days === 0 ? 'Hôm nay' : 'Còn ' + g.days + ' ngày'}${g.years ? ' · giỗ lần thứ ' + g.years : ''}</small></span></button>`).join('')
-    || '<p class="mute">Chưa có ai có ngày mất hoặc ngày giỗ âm lịch.</p>';
+    || (gk ? '<p class="mute">Không tìm thấy.</p>' : '<p class="mute">Chưa có ai có ngày mất hoặc ngày giỗ âm lịch.</p>');
 }
 const openFrom = e => { const b = e.target.closest('[data-id]'); if (b) { selected = b.dataset.id; panel(); markSel(); } };
 $('plist').onclick = e => { if (e.target.closest('#more')) { plimit += 100; renderPeople(); } else openFrom(e); };
 $('glist').onclick = openFrom;
 $('ghid').onclick = e => { const b = e.target.closest('[data-gshow]'); if (b) setHideGio(b.dataset.gshow, false); else openFrom(e); };
 $('q').oninput = () => { plimit = 100; renderPeople(); };
+$('gq').oninput = renderGio;
 
 // ---------- Suất đinh ----------
 let dinhQ = '';
@@ -481,16 +602,17 @@ const dinhBtn = (m, on, label) => canEdit() ? `<button class="dbtn" data-dtog="$
 const dinhSort = (a, b) => (a.generation || 99) - (b.generation || 99) || byBirth(a, b);
 function renderDinh() {
   const ed = canEdit(), all = S.M.filter(isDinh).sort(dinhSort);
+  const dk = norm($('dlq').value), dids = dk ? new Set(searchMembers(S.M, $('dlq').value).map(m => m.id)) : null, df = m => !dids || dids.has(m.id);
   const alive = S.M.filter(m => m.gender === 'male' && !isDead(m)).length;
   const gens = {}; all.forEach(m => { const g = m.generation || 0; gens[g] = (gens[g] || 0) + 1; });
   const byGen = Object.entries(gens).sort((a, b) => (+a[0] || 99) - (+b[0] || 99)).map(([g, n]) => `${+g ? 'Đời ' + g : 'Chưa rõ đời'}: <b>${n}</b>`).join(' · ');
   $('dsum').innerHTML = `<div class="stats"><div class="stat"><b>${all.length}</b>suất đinh</div><div class="stat"><b>${alive}</b>nam còn sống</div></div>`
     + (byGen ? `<p class="mute">Theo đời: ${byGen}</p>` : '')
     + `<p class="mute">Danh sách suất đinh trong họ.${ed ? '' : ''}</p>`;
-  $('dlist').innerHTML = all.map(m => dinhRow(m, dinhBtn(m, false, 'Bỏ'))).join('') || '<p class="mute">Chưa có ai trong danh sách.</p>';
+  $('dlist').innerHTML = all.filter(df).map(m => dinhRow(m, dinhBtn(m, false, 'Bỏ'))).join('') || (dk ? '<p class="mute">Không tìm thấy.</p>' : '<p class="mute">Chưa có ai trong danh sách.</p>');
   $('dtools').hidden = !ed;
   if (!ed) return;
-  const out = S.M.filter(m => m.dinh === false && !isDead(m)).sort(dinhSort);
+  const out = S.M.filter(m => m.dinh === false && !isDead(m) && df(m)).sort(dinhSort);
   $('dout').innerHTML = out.length ? `<h3 class="sec">Đã bỏ khỏi danh sách (${out.length})</h3><div class="list">${out.map(m => dinhRow(m, dinhBtn(m, true, 'Thêm lại'))).join('')}</div>` : '';
   $('dq').value = dinhQ; renderDinhAdd();
 }
@@ -515,6 +637,7 @@ async function setDinh(id, want) {
   await refresh();
 }
 $('dq').oninput = () => { dinhQ = $('dq').value; renderDinhAdd(); };
+$('dlq').oninput = renderDinh;
 $('v-dinh').addEventListener('click', e => {
   const t = e.target.closest('[data-dtog]');
   if (t) setDinh(t.dataset.dtog, t.dataset.v === '1'); else openFrom(e);
@@ -871,18 +994,22 @@ function renderMap() {
   }
   mapLayer.clearLayers();
   const withG = S.M.filter(m => (m.grave_map || '').trim());
-  const pts = withG.map(m => ({ m, c: coordsOf(m.grave_map) })).filter(x => x.c);
-  const noC = withG.filter(m => !coordsOf(m.grave_map));
+  const allPts = withG.map(m => ({ m, c: coordsOf(m.grave_map) })).filter(x => x.c);
+  const mk = norm($('mq').value), mids = mk ? new Set(searchMembers(withG, $('mq').value).map(m => m.id)) : null;   // lọc theo tên
+  const pts = mids ? allPts.filter(x => mids.has(x.m.id)) : allPts;
+  const noC = withG.filter(m => !coordsOf(m.grave_map) && (!mids || mids.has(m.id)));
   pts.forEach(({ m, c }) => {
     markers[m.id] = L.marker(c).addTo(mapLayer).bindPopup(`<b>${esc(m.full_name)}</b><br>${m.generation ? 'Đời ' + m.generation + ' · ' : ''}${esc(yrs(m))}<br>
       <button data-open="${m.id}">Xem hồ sơ</button> · <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}" target="_blank" rel="noopener">Chỉ đường</a>`);
   });
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map(x => x.c)), { padding: [40, 40], maxZoom: 17 });
   setTimeout(() => map.invalidateSize(), 50);
-  $('mapNote').textContent = pts.length ? `${pts.length} mộ phần trên bản đồ.` : 'Chưa có mộ phần nào có tọa độ. Mở hồ sơ một người, nhập vị trí mộ (tọa độ hoặc link Google Maps dài) rồi lưu.';
-  $('mlist').innerHTML = pts.sort((a, b) => a.m.full_name.localeCompare(b.m.full_name, 'vi')).map(({ m }) => `<button class="rc" data-fly="${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}</span></span></button>`).join('')
+  $('mapNote').textContent = mk ? (pts.length ? `Tìm thấy ${pts.length}/${allPts.length} mộ phần.` : 'Không tìm thấy mộ phần nào khớp.') : pts.length ? `${pts.length} mộ phần trên bản đồ.` : 'Chưa có mộ phần nào có tọa độ. Mở hồ sơ một người, nhập vị trí mộ (tọa độ hoặc link Google Maps dài) rồi lưu.';
+  $('mlist').innerHTML = (pts.sort((a, b) => a.m.full_name.localeCompare(b.m.full_name, 'vi')).map(({ m }) => `<button class="rc" data-fly="${m.id}">${avatarHTML(m, 44)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${m.generation ? 'Đời ' + m.generation : ''}</span></span></button>`).join('')
+    || (mk && !noC.length ? '<p class="mute">Không tìm thấy.</p>' : ''))
     + (noC.length ? `<p class="mute">Có vị trí nhưng chưa có tọa độ (link rút gọn hoặc địa chỉ): ${noC.map(m => esc(m.full_name)).join(', ')}.</p>` : '');
 }
+$('mq').oninput = renderMap;
 $('mlist').onclick = e => {
   const b = e.target.closest('[data-fly]'); if (!b || !markers[b.dataset.fly]) return;
   const mk = markers[b.dataset.fly]; window.scrollTo({ top: 0, behavior: 'smooth' });
