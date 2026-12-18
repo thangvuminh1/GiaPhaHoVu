@@ -243,10 +243,10 @@ function node(id, seen, d, ld = false) {   // ld: người này nằm trên dòn
 }
 // ---------- Chế độ hiển thị: chỉ nam (mặc định) / đầy đủ thành viên (nhớ lựa chọn trên máy) ----------
 let treeMode = 'male';
-try { if (localStorage.getItem('gp_treemode') === 'all') treeMode = 'all'; } catch (e) {}
+// Luôn mở cây ở chế độ chỉ nam (đủ các đời); nút "Hiển thị" chỉ đổi trong phiên đang xem, không nhớ 'Đầy đủ' cho lần sau
+try { localStorage.removeItem('gp_treemode'); } catch (e) {}
 function setTreeMode(m) {
   treeMode = m;
-  try { localStorage.setItem('gp_treemode', m); } catch (e) {}
   renderTree();
 }
 // ---------- Nền cây: đậm / mờ / tắt (nhớ lựa chọn trên máy) ----------
@@ -503,7 +503,6 @@ function renderTree() {
   const seen = new Set();
   if (focusId && !get(focusId)) focusId = null;
   F = focusId ? pathOf(focusId) : null;
-  if (!F && !treeInit && S.M.length > 40) collapseDepth = 2;   // họ lớn: mặc định chỉ mở 3 đời đầu
   let top = F && get(F.top);
   if (top && treeMode === 'male' && top.gender === 'female') top = spousesOf(top.id).map(get).find(s => s && s.gender !== 'female') || top;   // tổ tiên là nữ: lấy chồng làm gốc
   const roots = F ? [top].filter(Boolean) : S.M.filter(m => !parentsOf(m.id).length && !marriedIn(m) && (treeMode === 'all' || m.gender !== 'female')).sort(byBirth);
