@@ -388,9 +388,14 @@ async function shotTree() {
       }
     }));
     const cs = getComputedStyle(box), z = zoom || 1, H = box.clientHeight;
-    const pt = parseFloat(cs.paddingTop), pb = parseFloat(cs.paddingBottom), pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+    const pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
     const rect = tr.getBoundingClientRect(), tw = rect.width / z, th = rect.height / z;   // kích thước cây ở 100%
-    const w = Math.ceil(Math.max(box.clientWidth, tw + pl + pr)), h = Math.ceil(th + pt + pb);
+    // Ảnh nền co theo chiều cao ảnh chụp; phần "bảng tên dòng họ" chiếm 25% trên, hoa văn chân chiếm 13% dưới.
+    // Nên chiều cao ảnh phải = cây / (1 - .25 - .13) để cây không lấn lên bảng tên (khi tắt ảnh nền thì giữ đệm cũ).
+    const bgOff = box.classList.contains('bg-off');
+    const HX = bgOff ? 0 : Math.max(H, Math.ceil(th / .62));
+    const pt = bgOff ? parseFloat(cs.paddingTop) : HX * .25, pb = bgOff ? parseFloat(cs.paddingBottom) : HX * .13;
+    const w = Math.ceil(Math.max(box.clientWidth, tw + pl + pr)), h = bgOff ? Math.ceil(th + pt + pb) : HX;
     // Ảnh không quá lớn so với giới hạn của canvas trên điện thoại
     const scale = Math.max(.2, Math.min(Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(16e6 / (w * h)), 16000 / Math.max(w, h)));
     const placeholder = img => {   // thay ảnh bằng chữ cái đầu tên, giống ảnh mặc định
@@ -417,8 +422,8 @@ async function shotTree() {
           img.removeAttribute('onerror'); img.removeAttribute('loading'); img.removeAttribute('crossorigin'); img.src = data[i];
         });
         if (level >= 2) b.querySelectorAll('svg').forEach(e => e.remove());
-        Object.assign(b.style, { width: w + 'px', height: 'auto', overflow: 'visible', margin: '0', boxShadow: 'none', borderRadius: '0', position: 'relative' });
-        b.style.setProperty('--H', H + 'px');                          // giữ nguyên khoảng đệm như đang xem
+        Object.assign(b.style, { width: w + 'px', height: bgOff ? 'auto' : HX + 'px', overflow: 'visible', margin: '0', boxShadow: 'none', borderRadius: '0', position: 'relative' });
+        b.style.setProperty('--H', (bgOff ? H : HX) + 'px');           // đệm trên/dưới theo đúng tỉ lệ ảnh nền (bảng tên 25%, chân 13%)
         const ct = doc.getElementById('tree');
         ct.style.zoom = '1';                                           // chụp ở 100%, bất kể đang thu phóng
         ct.querySelector(':scope > .gold-thread')?.remove();
