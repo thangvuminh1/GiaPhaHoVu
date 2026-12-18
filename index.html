@@ -486,7 +486,7 @@ function renderDinh() {
   const byGen = Object.entries(gens).sort((a, b) => (+a[0] || 99) - (+b[0] || 99)).map(([g, n]) => `${+g ? 'Đời ' + g : 'Chưa rõ đời'}: <b>${n}</b>`).join(' · ');
   $('dsum').innerHTML = `<div class="stats"><div class="stat"><b>${all.length}</b>suất đinh</div><div class="stat"><b>${alive}</b>nam còn sống</div></div>`
     + (byGen ? `<p class="mute">Theo đời: ${byGen}</p>` : '')
-    + `<p class="mute">Mặc định tính nam còn sống, sinh ra trong họ (không tính con rể).${ed ? ' Đinh là lựa chọn của từng người nên bạn có thể bỏ khỏi hoặc thêm vào danh sách.' : ''}</p>`;
+    + `<p class="mute">Danh sách suất đinh trong họ.${ed ? '' : ''}</p>`;
   $('dlist').innerHTML = all.map(m => dinhRow(m, dinhBtn(m, false, 'Bỏ'))).join('') || '<p class="mute">Chưa có ai trong danh sách.</p>';
   $('dtools').hidden = !ed;
   if (!ed) return;
