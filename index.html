@@ -1004,8 +1004,9 @@ function renderMap() {
   const pts = mids ? allPts.filter(x => mids.has(x.m.id)) : allPts;
   const noC = withG.filter(m => !coordsOf(m.grave_map) && (!mids || mids.has(m.id)));
   pts.forEach(({ m, c }) => {
-    markers[m.id] = L.marker(c).addTo(mapLayer).bindPopup(`<b>${esc(m.full_name)}</b><br>${m.generation ? 'Đời ' + m.generation + ' · ' : ''}${esc(yrs(m))}<br>
-      <button data-open="${m.id}">Xem hồ sơ</button> · <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}" target="_blank" rel="noopener">Chỉ đường</a>`);
+    const gp = m.grave_photo ? `<a class="mpimg" href="${esc(m.grave_photo)}" target="_blank" rel="noopener" aria-label="Xem ảnh mộ lớn"><img src="${esc(m.grave_photo)}" alt="Ảnh mộ ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
+    markers[m.id] = L.marker(c).addTo(mapLayer).bindPopup(`${gp}<b>${esc(m.full_name)}</b><br>${m.generation ? 'Đời ' + m.generation + ' · ' : ''}${esc(yrs(m))}<br>
+      <button data-open="${m.id}">Xem hồ sơ</button> · <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}" target="_blank" rel="noopener">Chỉ đường</a>`, { minWidth: m.grave_photo ? 220 : 0, maxWidth: 260 });
   });
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map(x => x.c)), { padding: [40, 40], maxZoom: 17 });
   setTimeout(() => map.invalidateSize(), 50);
