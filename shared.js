@@ -252,7 +252,7 @@ async function savePhoto(id, st, kind) {
   if (st.remove && st.url) return null;
   return undefined;
 }
-const photoHTML = (m, kind) => m[PHOTO[kind].col] ? `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO[kind].cap}</p><a class="gphoto" style="margin-top:6px" href="${esc(m[PHOTO[kind].col])}" target="_blank" rel="noopener" aria-label="Xem ${PHOTO[kind].name} lớn"><img src="${esc(m[PHOTO[kind].col])}" alt="${PHOTO[kind].cap} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
+const photoHTML = (m, kind) => m[PHOTO[kind].col] ? `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO[kind].cap}</p><a class="gphoto" style="margin-top:6px" role="button" tabindex="0" data-zoom="${esc(m[PHOTO[kind].col])}" aria-label="Xem ${PHOTO[kind].name} lớn"><img src="${esc(m[PHOTO[kind].col])}" alt="${PHOTO[kind].cap} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
 
 // ---------- Nhiều ảnh profile cho một người (cột members.profile_photos, kiểu text[]) ----------
 const MAX_PROFILE_PHOTOS = 10;
@@ -301,7 +301,7 @@ async function saveProfilePhotos(id, st) {
 // Thư viện ảnh profile trong hồ sơ: cuộn ngang, bấm vào để xem ảnh lớn
 const profileGalleryHTML = m => {
   const L = profilePhotos(m); if (!L.length) return '';
-  return `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO.profile.cap}${L.length > 1 ? ` (${L.length})` : ''}</p><div class="pgal${L.length === 1 ? ' one' : ''}">${L.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="Xem ảnh profile ${i + 1} lớn"><img src="${esc(u)}" alt="${PHOTO.profile.cap} ${i + 1} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>`).join('')}</div>`;
+  return `<p class="mute" style="margin:14px 0 0;font-size:13px">${PHOTO.profile.cap}${L.length > 1 ? ` (${L.length})` : ''}</p><div class="pgal${L.length === 1 ? ' one' : ''}">${L.map((u, i) => `<a role="button" tabindex="0" data-zoom="${esc(u)}" aria-label="Xem ảnh profile ${i + 1} lớn"><img src="${esc(u)}" alt="${PHOTO.profile.cap} ${i + 1} ${esc(m.full_name)}" loading="lazy" decoding="async"></a>`).join('')}</div>`;
 };
 
 // Xóa ảnh cũ trong kho: đường dẫn lấy từ link công khai; ảnh nhỏ có đuôi _t. Lỗi bị bỏ qua (ảnh thừa không ảnh hưởng hoạt động).
@@ -386,3 +386,22 @@ const _IC = {
   login: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path fill="none" d="M10 8l-4 4 4 4M6 12h10"/>'
 };
 const ic = (n, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="var(--tint)" stroke="var(--blue)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_IC[n]}</svg>`;
+
+// ---------- Xem ảnh lớn ngay trong trang (không mở tab mới nên không lộ địa chỉ kho ảnh trên thanh địa chỉ) ----------
+(() => {
+  let dlg;
+  const open = src => {
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.style.cssText = 'border:0;padding:0;background:transparent;max-width:100vw;max-height:100vh;width:100vw;height:100vh;overflow:hidden;box-shadow:none;margin:0';
+      dlg.innerHTML = '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(20,2,2,.88);cursor:zoom-out"><img alt="" style="max-width:94vw;max-height:90vh;object-fit:contain;border-radius:12px;pointer-events:none"><button type="button" aria-label="Đóng" style="position:absolute;top:max(env(safe-area-inset-top,0px),14px);right:14px;width:42px;height:42px;border-radius:50%;padding:0;font-size:22px;line-height:42px;background:#fff;color:#3a1a14;border:0;cursor:pointer">×</button></div>';
+      dlg.addEventListener('click', () => dlg.close());
+      dlg.addEventListener('close', () => { dlg.querySelector('img').removeAttribute('src'); });
+      document.body.appendChild(dlg);
+    }
+    dlg.querySelector('img').src = src;
+    dlg.showModal();
+  };
+  document.addEventListener('click', e => { const z = e.target.closest('[data-zoom]'); if (z) { e.preventDefault(); open(z.dataset.zoom); } });
+  document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const z = e.target.closest?.('[data-zoom]'); if (z) { e.preventDefault(); open(z.dataset.zoom); } });
+})();

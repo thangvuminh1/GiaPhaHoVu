@@ -547,7 +547,17 @@ $('tree').addEventListener('click', e => {
 });
 $('treeTools').onclick = e => {
   const id = e.target.closest('button')?.id;
-  if (id === 'tOpen') { csOf().clear(); collapseDepth = null; renderTree(); centerTree(true, 'last'); }
+  if (id === 'tOpen') {   // mở hết nhưng giữ nguyên vị trí đang xem: lấy thẻ gần tâm khung làm mốc rồi cuộn bù sau khi vẽ lại
+    const box = $('v-tree'), b = box.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    const sel = focusId && F ? $('tree').querySelector(`.p[data-id="${F.anchor}"]`) : null;
+    let best = sel, bd = Infinity;
+    if (!best) $('tree').querySelectorAll('.p').forEach(c => { const r = c.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < bd) { bd = d; best = c; } });
+    const aid = best?.dataset.id, before = best?.getBoundingClientRect();
+    csOf().clear(); collapseDepth = null; renderTree();
+    const nc = aid && $('tree').querySelector(`.p[data-id="${aid}"]`);
+    if (nc) { const a = nc.getBoundingClientRect(); box.scrollTo({ left: Math.max(0, box.scrollLeft + a.left - before.left), top: Math.max(0, box.scrollTop + a.top - before.top), behavior: 'instant' }); }
+    else centerTree(true);
+  }
   else if (id === 'tShut') { csOf().clear(); collapseDepth = 1; renderTree(); centerTree(); }
   else if (id === 'tAll') { focusId = null; renderTree(); centerTree(); }
   else if (id === 'tMode') { setTreeMode(treeMode === 'male' ? 'all' : 'male'); centerTree(); }
@@ -926,7 +936,12 @@ function panel() {
   $('b_rel').onclick = () => { const id = m.id; dlg.close(); REL.a = id; REL.b = null; REL.qb = ''; relAll(); go('rel'); };
   if ($('b_close')) $('b_close').onclick = () => dlg.close();
   if ($('b_req')) $('b_req').onclick = () => { const id = m.id; dlg.close(); openReq(id); };
-  if (!dlg.open) dlg.showModal();
+  if (!dlg.open) {
+    dlg.showModal();
+    // Mặc định trình duyệt focus vào phần tử đầu tiên bấm được (thường là ảnh) và cuộn tới đó: đưa về đầu thẻ
+    dlg.scrollTop = 0; body.querySelectorAll('.pgal').forEach(g => g.scrollLeft = 0);
+    dlg.tabIndex = -1; dlg.focus({ preventScroll: true });
+  }
 }
 $('side').addEventListener('click', e => { if (e.target === $('side')) $('side').close(); });
 $('side').addEventListener('close', () => { selected = null; markSel(); });
@@ -1004,7 +1019,7 @@ function renderMap() {
   const pts = mids ? allPts.filter(x => mids.has(x.m.id)) : allPts;
   const noC = withG.filter(m => !coordsOf(m.grave_map) && (!mids || mids.has(m.id)));
   pts.forEach(({ m, c }) => {
-    const gp = m.grave_photo ? `<a class="mpimg" href="${esc(m.grave_photo)}" target="_blank" rel="noopener" aria-label="Xem ảnh mộ lớn"><img src="${esc(m.grave_photo)}" alt="Ảnh mộ ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
+    const gp = m.grave_photo ? `<a class="mpimg" role="button" tabindex="0" data-zoom="${esc(m.grave_photo)}" aria-label="Xem ảnh mộ lớn"><img src="${esc(m.grave_photo)}" alt="Ảnh mộ ${esc(m.full_name)}" loading="lazy" decoding="async"></a>` : '';
     markers[m.id] = L.marker(c).addTo(mapLayer).bindPopup(`${gp}<b>${esc(m.full_name)}</b><br>${m.generation ? 'Đời ' + m.generation + ' · ' : ''}${esc(yrs(m))}<br>
       <button data-open="${m.id}">Xem hồ sơ</button> · <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}" target="_blank" rel="noopener">Chỉ đường</a>`, { minWidth: m.grave_photo ? 220 : 0, maxWidth: 260 });
   });
