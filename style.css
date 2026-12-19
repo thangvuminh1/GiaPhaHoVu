@@ -288,3 +288,5 @@ label.chk input{width:auto;margin:0}
 @media (max-width:560px){.tools .tb:not(.gold) .tl{display:none}.tools .tb{padding:8px 9px}.tools .tsep{margin:0 3px}}
 #loginBtn,#accBtn{display:none!important}
 .topnav .auth{margin-left:auto;position:sticky;right:0;background:#fff;color:var(--blue);font-weight:700;border-color:#fff;box-shadow:-14px 0 14px -6px rgba(120,8,14,.95)}
+
+.notice{position:relative}.notice .nx{position:absolute;top:6px;right:8px;background:none;box-shadow:none;color:var(--mute);font-size:20px;line-height:1;padding:2px 8px;opacity:.7}.notice .nx:hover{opacity:1}.notice b{padding-right:28px}

@@ -110,7 +110,7 @@
 
 <div class="bar" id="bar">
   <button data-v="tree">__tree__Gia Phả</button>
-  <button data-v="chart">__link__Sơ Đồ</button>
+  <button data-v="map">__pin__Mộ phần</button>
   <span class="gap"></span>
   <button data-v="gio">__cal__Ngày giỗ</button>
   <button id="navAcc">__user__Tài khoản</button>
@@ -171,14 +171,15 @@ $('navAcc').onclick = openAccount;
 $('accBtn').onclick = () => $('acct').showModal();
 $('acctClose').onclick = () => $('acct').close();
 
+const gioClosed = new Set();   // giỗ sắp tới đã bấm × trong lần mở này; tải lại trang sẽ hiện lại
 // ---------- Trang chủ ----------
 function home() {
   const gios = S.M.filter(m => !m.hide_gio).map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
   renderNav();
-  const n = gios[0];
+  const n = gios[0] && !gioClosed.has(gios[0].m.id) ? gios[0] : null;
   $('nextGio').innerHTML = n ? `<div class="amber">${ic('cal', 30)}<div><b>Giỗ sắp tới: ${esc(n.m.full_name)}</b>
-    <small>${p2(n.g.ld)}/${p2(n.g.lm)} âm lịch · ${solarText(n.g.date)} dương lịch · ${n.g.days === 0 ? 'hôm nay' : 'còn ' + n.g.days + ' ngày'}</small></div>${canEdit() ? `<button type="button" class="gx" id="gioHide" aria-label="Ẩn thông báo giỗ của ${esc(n.m.full_name)}" title="Ẩn giỗ của người này">×</button>` : ''}</div>` : '';
-  if ($('gioHide')) $('gioHide').onclick = () => setHideGio(n.m.id, true);
+    <small>${p2(n.g.ld)}/${p2(n.g.lm)} âm lịch · ${solarText(n.g.date)} dương lịch · ${n.g.days === 0 ? 'hôm nay' : 'còn ' + n.g.days + ' ngày'}</small></div><button type="button" class="gx" id="gioHide" aria-label="Ẩn thông báo giỗ của ${esc(n.m.full_name)}" title="Ẩn thông báo này">×</button></div>` : '';
+  if ($('gioHide')) $('gioHide').onclick = () => { gioClosed.add(n.m.id); $('nextGio').innerHTML = ''; syncHome(); };   // chỉ ẩn trong lần mở này
   syncHome();
 }
 
@@ -1079,19 +1080,24 @@ $('addRoot').onclick = async () => {
 
 // ---------- Thông báo của admin (Trang chủ) ----------
 let noticeLimit = 3;
+const hiddenNow_ = new Set();   // thông báo đã bấm × trong lần mở này; tải lại trang sẽ hiện lại
+const dismissedN = () => hiddenNow_;
+function dismissNotice(id) { hiddenNow_.add(String(id)); loadNotices(); }
 async function loadNotices() {
   const box = $('notices');
-  const { data, error } = await sb.from('announcements').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(30);
+  const { data: all, error } = await sb.from('announcements').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(30);
+  const hid = dismissedN(), data = all ? all.filter(n => !hid.has(String(n.id))) : all;
   let html = '';
   if (S.role === 'admin') {   // admin: nhắc có đề xuất chờ duyệt
     const { count, error: e2 } = await sb.from('member_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
     if (!e2 && count) html += `<a class="amber" href="admin.html#req" style="text-decoration:none;margin-top:0;margin-bottom:14px">${ic('people', 30)}<div><b>Có ${count} đề xuất thành viên chờ duyệt</b><small>Bấm để mở trang quản trị</small></div></a>`;
   }
   if (!error && data && data.length) {   // chưa chạy update-approval.sql thì không hiện gì, không báo lỗi
-    html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
+    html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><button type="button" class="nx" data-nx="${n.id}" aria-label="Ẩn thông báo" title="Ẩn thông báo">×</button><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
       + (data.length > noticeLimit ? `<div class="row"><button id="noticeMore">Xem thêm (${data.length - noticeLimit})</button></div>` : '');
   }
   box.innerHTML = html; syncHome();
+  box.querySelectorAll('[data-nx]').forEach(b => b.onclick = () => dismissNotice(b.dataset.nx));
   if ($('noticeMore')) $('noticeMore').onclick = () => { noticeLimit += 5; loadNotices(); };
 }
 
