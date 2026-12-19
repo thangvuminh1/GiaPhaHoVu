@@ -156,8 +156,9 @@ function syncHome() { $('v-home').hidden = !(view === 'tree' && ($('notices').in
 // Thanh điều hướng chính (thay cho các ô chức năng ở trang chủ)
 function renderNav() {
   const items = [['tree', 'Gia Phả'], ['chart', 'Sơ Đồ Thế Hệ'], ['people', 'Thành viên'], ['rel', 'Mối quan hệ'], ['gio', 'Ngày giỗ'], ['map', 'Bản đồ mộ phần'], ['dinh', 'Suất đinh']];
-  $('topnav').innerHTML = items.map(([v, t]) => `<button type="button" data-v="${v}" class="${view === v ? 'on' : ''}">${t}</button>`).join('')
-    + (canEdit() ? '' : '<button type="button" id="nReq">Đề xuất thêm thành viên</button>')
+  const btn = ([v, t]) => `<button type="button" data-v="${v}" class="${view === v ? 'on' : ''}">${t}</button>`;
+  const req = canEdit() ? '' : '<button type="button" id="nReq">Đề xuất thêm thành viên</button>';   // đứng ngay sau "Thành viên"
+  $('topnav').innerHTML = items.map(it => btn(it) + (it[0] === 'people' ? req : '')).join('')
     + (S.role === 'admin' ? '<a href="admin.html">Quản trị</a>' : '')
     + `<button type="button" id="nAcc" class="auth">${S.user ? 'Tài khoản' : 'Đăng nhập'}</button>`;
   $('topnav').querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
@@ -361,7 +362,7 @@ function renderTools() {
   const focus = focusId && get(focusId);
   $('treeTools').innerHTML =
     (focus ? `<span class="fnote">Nhánh của <b>${esc(focus.full_name)}</b></span>${tb('tAll', ICON.back, 'Xem cả họ', 'gold')}${sep}` : '')
-    + `<span class="tgrp">${tb('tOpen', ICON.open, 'Mở hết')}${tb('tShut', ICON.shut, 'Thu gọn')}${tb('tRoot', ICON.root, 'Về gốc')}</span>${sep}${zb}${sep}`
+    + `${zb}${sep}`
     + `<span class="tgrp">${treeMode === 'male' ? tb('tBg', ICON.bg, bgLabel) : ''}${tb('tShot', ICON.shot, 'Chụp ảnh')}</span>`
     + (focus ? '' : `${sep}<span class="fnote">${count}</span>`);
 }
@@ -1079,7 +1080,7 @@ $('addRoot').onclick = async () => {
 };
 
 // ---------- Thông báo của admin (Trang chủ) ----------
-let noticeLimit = 3;
+let noticeLimit = 3, noticeTimer = null, noticeExpired = false;
 const hiddenNow_ = new Set();   // thông báo đã bấm × trong lần mở này; tải lại trang sẽ hiện lại
 const dismissedN = () => hiddenNow_;
 function dismissNotice(id) { hiddenNow_.add(String(id)); loadNotices(); }
@@ -1096,7 +1097,12 @@ async function loadNotices() {
     html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><button type="button" class="nx" data-nx="${n.id}" aria-label="Ẩn thông báo" title="Ẩn thông báo">×</button><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
       + (data.length > noticeLimit ? `<div class="row"><button id="noticeMore">Xem thêm (${data.length - noticeLimit})</button></div>` : '');
   }
-  box.innerHTML = html; syncHome();
+  if (noticeExpired) html = '';   // đã quá 30 giây: không hiện lại các thông báo này
+  box.style.opacity = ''; box.innerHTML = html; syncHome();
+  if (html && !noticeTimer) noticeTimer = setTimeout(() => {   // tự tắt sau 30 giây; "Giỗ sắp tới" nằm ngoài khối này nên giữ nguyên
+    noticeExpired = true; box.style.transition = 'opacity .4s'; box.style.opacity = '0';
+    setTimeout(() => { box.innerHTML = ''; box.style.transition = ''; box.style.opacity = ''; syncHome(); }, 420);
+  }, 30000);
   box.querySelectorAll('[data-nx]').forEach(b => b.onclick = () => dismissNotice(b.dataset.nx));
   if ($('noticeMore')) $('noticeMore').onclick = () => { noticeLimit += 5; loadNotices(); };
 }
