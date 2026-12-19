@@ -1,0 +1,44 @@
+<style>body{margin:0;background:#222}.t{position:relative;width:1400px;height:700px;margin:0 0 6px;
+background:url(assets/tree-bg-core.webp) center top/auto 100% no-repeat,#9a0b0b url(assets/tree-bg-side.webp) center top/auto 100% repeat-x}
+.ax{position:absolute;top:0;bottom:0;width:2px;background:#0f0;opacity:.8}</style>
+<div id="a" class="t"><i class="ax"></i></div><div id="b" class="t"><i class="ax"></i></div><div id="c" class="t"><i class="ax"></i></div>
+<canvas id="o"></canvas>
+<script>
+const $=id=>document.getElementById(id);
+const BG_CORE_R = 2352 / 1280, BG_TILE_R = 588 / 1280;
+function pos(box,axis){const H=box.clientHeight,coreW=H*BG_CORE_R,tileW=H*BG_TILE_R;
+  box.style.backgroundPosition=Math.round(axis-coreW/2)+'px top, '+Math.round(axis-tileW/2)+'px top';
+  box.querySelector('.ax').style.left=axis+'px';}
+pos($('a'),700);pos($('b'),250);pos($('c'),1180);
+async function imgToData(u){const r=await fetch(u,{mode:'cors',cache:'reload',credentials:'omit'});const bl=await r.blob();
+ return await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(bl)});}
+async function composeBg(shot, axis, w) {
+  const g = document.documentElement.dataset.theme === 'gold', bl = $('v-tree').classList.contains('bg-blur'), sf = (bl ? '-blur' : '') + (g ? '-gold' : '');
+  const out = document.createElement('canvas'); out.width = shot.width; out.height = shot.height;
+  const ctx = out.getContext('2d'); let ok = false;
+  ctx.fillStyle = g ? (bl ? '#f3e0a0' : '#f7e7ad') : (bl ? '#7a0909' : '#9a0b0b'); ctx.fillRect(0, 0, out.width, out.height);
+  try {
+    const [core, tile] = await Promise.all([`assets/tree-bg-core${sf}.webp`, `assets/tree-bg-side${sf}.webp`].map(async u => {
+      const im = new Image(); im.src = await imgToData(new URL(u, location.href).href); await im.decode(); return im;
+    }));
+    const ih = out.height, ax = axis * out.width / w, cw = ih * core.naturalWidth / core.naturalHeight, tw = ih * tile.naturalWidth / tile.naturalHeight;
+    ctx.imageSmoothingQuality = 'high';
+    const t0 = ax - tw / 2;   // tâm ô lặp (chỗ nối lật gương) trùng trục gốc cây, giống ngoài màn hình
+    for (let n = Math.floor(-t0 / tw) - 1, e = Math.ceil((out.width - t0) / tw) + 1; n <= e; n++) {
+      const x0 = Math.round(t0 + n * tw), x1 = Math.round(t0 + (n + 1) * tw); ctx.drawImage(tile, x0, 0, x1 - x0, ih);
+    }
+    ctx.drawImage(core, Math.round(ax - cw / 2), 0, Math.round(cw), ih);
+    ok = true;
+  } catch (e) { console.warn('Không ghép được ảnh nền:', e); }
+  ctx.drawImage(shot, 0, 0);
+  return { canvas: out, ok };
+}
+
+$('v-tree')||document.body.insertAdjacentHTML('beforeend','<div id="v-tree" hidden></div>');
+(async()=>{
+  const shot=document.createElement('canvas'); shot.width=3000; shot.height=700;
+  const c=shot.getContext('2d'); c.fillStyle='rgba(0,255,0,.9)'; c.fillRect(1200,0,3,700);   // trục gốc cây ở x=1200
+  const r=await composeBg(shot,1200,3000); window.RES=r.ok;
+  const o=$('o'); o.width=3000; o.height=700; o.getContext('2d').drawImage(r.canvas,0,0); o.style.width='1500px';
+})();
+</script>

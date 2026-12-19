@@ -283,6 +283,7 @@ const nextTheme = () => THEMES[(THEMES.findIndex(x => x[0] === theme) + 1) % THE
 const themeName = () => THEMES.find(x => x[0] === theme)[1];
 // ---------- Nền cây: đậm / mờ / tắt (nhớ lựa chọn trên máy) ----------
 const BG_MODES = [['full', 'Nền: Đậm'], ['blur', 'Nền: Mờ'], ['off', 'Nền: Tắt']];
+const BG_CORE_R = 2352 / 1280, BG_TILE_R = 588 / 1280;   // rộng/cao của ảnh lõi (tree-bg-core*) và ô lặp 2 bên (tree-bg-side*)
 let treeBg = 'full';
 try { const v = localStorage.getItem('gp_treebg'); if (BG_MODES.some(m => m[0] === v)) treeBg = v; } catch (e) {}
 function applyTreeBg() {
@@ -301,11 +302,11 @@ function syncBg() {
   const el = $('tree').querySelector(':scope > li .unit, :scope > li .fam');
   if (!el) { box.style.backgroundPosition = ''; return; }
   const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
-  const axis = r.left + r.width / 2 - (b.left + box.clientLeft), imgW = box.clientHeight * (3264 / 1312), cw = box.clientWidth;
-  let x = axis - imgW / 2;
-  // Cây rộng (nhiều dữ liệu): không để ảnh nền trôi quá mép — luôn phủ kín khung nhìn, không lộ phần nền trơn ở rìa
-  x = imgW >= cw ? Math.min(0, Math.max(cw - imgW, x)) : (cw - imgW) / 2;
-  box.style.backgroundPosition = Math.round(x) + 'px top';
+  const axis = r.left + r.width / 2 - (b.left + box.clientLeft), H = box.clientHeight;
+  const coreW = H * BG_CORE_R, tileW = H * BG_TILE_R;
+  // Lõi (bảng tên, trống đồng, 2 cột rồng) nằm đúng trục thẻ gốc; 2 bên là ô lặp ngang nên không cần ép ảnh phủ kín khung.
+  // Tâm ô lặp = chỗ nối lật gương, đặt trùng tâm lõi thì 2 mép lõi cũng rơi đúng chỗ nối → liền mạch cả hai phía.
+  box.style.backgroundPosition = Math.round(axis - coreW / 2) + 'px top, ' + Math.round(axis - tileW / 2) + 'px top';
 }
 function queueBg() { cancelAnimationFrame(bgRaf); bgRaf = requestAnimationFrame(syncBg); }
 $('v-tree').addEventListener('scroll', queueBg, { passive: true });
@@ -432,6 +433,28 @@ async function cssWithData() {
   } catch (e) { cssData = null; }
   return cssData;
 }
+// Ghép nền 2 bên bằng canvas (html2canvas vẽ lớp nền repeat-x có căn vị trí không chuẩn: hoa văn chỉ hiện về một phía)
+async function composeBg(shot, axis, w) {
+  const g = document.documentElement.dataset.theme === 'gold', bl = $('v-tree').classList.contains('bg-blur'), sf = (bl ? '-blur' : '') + (g ? '-gold' : '');
+  const out = document.createElement('canvas'); out.width = shot.width; out.height = shot.height;
+  const ctx = out.getContext('2d'); let ok = false;
+  ctx.fillStyle = g ? (bl ? '#f3e0a0' : '#f7e7ad') : (bl ? '#7a0909' : '#9a0b0b'); ctx.fillRect(0, 0, out.width, out.height);
+  try {
+    const [core, tile] = await Promise.all([`assets/tree-bg-core${sf}.webp`, `assets/tree-bg-side${sf}.webp`].map(async u => {
+      const im = new Image(); im.src = await imgToData(new URL(u, location.href).href); await im.decode(); return im;
+    }));
+    const ih = out.height, ax = axis * out.width / w, cw = ih * core.naturalWidth / core.naturalHeight, tw = ih * tile.naturalWidth / tile.naturalHeight;
+    ctx.imageSmoothingQuality = 'high';
+    const t0 = ax - tw / 2;   // tâm ô lặp (chỗ nối lật gương) trùng trục gốc cây, giống ngoài màn hình
+    for (let n = Math.floor(-t0 / tw) - 1, e = Math.ceil((out.width - t0) / tw) + 1; n <= e; n++) {
+      const x0 = Math.round(t0 + n * tw), x1 = Math.round(t0 + (n + 1) * tw); ctx.drawImage(tile, x0, 0, x1 - x0, ih);
+    }
+    ctx.drawImage(core, Math.round(ax - cw / 2), 0, Math.round(cw), ih);
+    ok = true;
+  } catch (e) { console.warn('Không ghép được ảnh nền:', e); }
+  ctx.drawImage(shot, 0, 0);
+  return { canvas: out, ok };
+}
 async function shotTree() {
   if (shotBusy) return;
   const box = $('v-tree'), tr = $('tree'); if (box.hidden || !tr.children.length) return;
@@ -459,8 +482,10 @@ async function shotTree() {
     // Ảnh nền co theo chiều cao ảnh chụp; phần "bảng tên dòng họ" chiếm 25% trên, hoa văn chân chiếm 13% dưới.
     // Nên chiều cao ảnh phải = cây / (1 - .25 - .13) để cây không lấn lên bảng tên (khi tắt ảnh nền thì giữ đệm cũ).
     const bgOff = box.classList.contains('bg-off');
+    const rootEl = tr.querySelector(':scope > li .unit, :scope > li .fam'), rq = rootEl?.getBoundingClientRect();
+    const axisX = rq ? pl + (rq.left + rq.width / 2 - rect.left) / z : null;   // trục thẻ gốc trong ảnh (bảng tên nằm đúng trên gốc cây)
     const wTree = Math.ceil(Math.max(box.clientWidth, tw + pl + pr));
-    const HX = bgOff ? 0 : Math.max(H, Math.ceil(th / .62), Math.ceil(wTree / (3264 / 1312)));   // ảnh nền đủ rộng phủ kín chiều ngang của cây (cây nhiều dữ liệu rất rộng) 
+    const HX = bgOff ? 0 : Math.max(H, Math.ceil(th / .62));   // nền 2 bên là ô hoa văn lặp ngang (repeat-x) nên cây rộng bao nhiêu cũng đủ nền
     const pt = bgOff ? parseFloat(cs.paddingTop) : HX * .25, pb = bgOff ? parseFloat(cs.paddingBottom) : HX * .13;
     const w = wTree, h = bgOff ? Math.ceil(th + pt + pb) : HX;
     // Ảnh không quá lớn so với giới hạn của canvas trên điện thoại
@@ -473,12 +498,12 @@ async function shotTree() {
     };
     // level 0: đầy đủ (ảnh nền + ảnh đại diện nhúng sẵn); 1: bỏ ảnh nền & ảnh đại diện; 2: bỏ thêm mọi biểu tượng SVG
     const shoot = level => html2canvas(box, {
-      backgroundColor: cs.backgroundColor || '#8a0c0c', useCORS: true, logging: false, scale, windowWidth: w, windowHeight: h, scrollX: 0, scrollY: 0,   // kích thước ảnh lấy theo đúng bản sao
+      backgroundColor: bgOff ? (cs.backgroundColor || '#8a0c0c') : null, useCORS: true, logging: false, scale, windowWidth: w, windowHeight: h, scrollX: 0, scrollY: 0,   // kích thước ảnh lấy theo đúng bản sao
       onclone: doc => {
         const b = doc.getElementById('v-tree'), st = doc.createElement('style');
         st.textContent = level >= 1
-          ? '*,*::before,*::after{background-image:none!important}.treebox{background-color:#9a0b0b!important}.p{background-color:var(--card)!important;border:1.5px solid var(--amber)!important;border-radius:18px!important}'
-          : css0;
+          ? '*,*::before,*::after{background-image:none!important}.treebox{background-color:' + (bgOff ? '#9a0b0b' : 'transparent') + '!important}.p{background-color:var(--card)!important;border:1.5px solid var(--amber)!important;border-radius:18px!important}'
+          : css0 + (bgOff ? '' : '#v-tree{background:none!important}');   // nền 2 bên sẽ được ghép sau bằng composeBg
         doc.head.appendChild(st);
         b.querySelector('.tools')?.remove();                           // ẩn HUD
         b.querySelectorAll('.tg').forEach(e => e.remove());            // nút +N / −
@@ -499,13 +524,14 @@ async function shotTree() {
       }
     });
     const toBlob = c => new Promise((ok, no) => { try { c.toBlob(ok, 'image/png'); } catch (e) { no(e); } });
-    let blob, level = css0 ? 0 : 1;   // không lấy được CSS để nhúng (VD mở bằng file://) thì bỏ qua mức 0
+    let blob, bgFail = false, level = css0 ? 0 : 1;   // không lấy được CSS để nhúng (VD mở bằng file://) thì bỏ qua mức 0
     for (; level <= 2; level++) {
-      try { blob = await toBlob(await shoot(level)); break; }
+      try { let cv = await shoot(level); if (!bgOff) { const r = await composeBg(cv, axisX ?? w / 2, w); cv = r.canvas; if (!r.ok) bgFail = true; } blob = await toBlob(cv); break; }
       catch (e) { console.warn('Chụp ảnh mức ' + level + ' bị chặn:', e); if (e.name !== 'SecurityError' || level === 2) throw e; }
     }
     if (!blob) throw new Error('Ảnh quá lớn để tạo trên thiết bị này. Hãy thu gọn bớt nhánh rồi chụp lại.');
-    if (level > 0) note = 'Ảnh được chụp ở chế độ đơn giản (không có ảnh nền' + (level > 1 ? ', ảnh đại diện và biểu tượng' : ' và ảnh đại diện') + ') vì trình duyệt chặn ảnh từ nguồn khác. Nếu mở trang bằng file trên máy, hãy đưa lên hosting (GitHub Pages, Netlify…) để chụp đầy đủ.';
+    const lost = [...(level > 1 ? ['ảnh đại diện', 'biểu tượng'] : level > 0 ? ['ảnh đại diện'] : []), ...(bgFail ? ['ảnh nền'] : [])];
+    if (lost.length) note = 'Ảnh được chụp ở chế độ đơn giản (không có ' + lost.join(', ') + ') vì trình duyệt chặn ảnh từ nguồn khác. Nếu mở trang bằng file trên máy, hãy đưa lên hosting (GitHub Pages, Netlify…) để chụp đầy đủ.';
     const d = new Date(), name = `cay-gia-pha-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {   // điện thoại: mở bảng chia sẻ để lưu vào Ảnh
