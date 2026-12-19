@@ -290,3 +290,35 @@ label.chk input{width:auto;margin:0}
 .topnav .auth{margin-left:auto;position:sticky;right:0;background:#fff;color:var(--blue);font-weight:700;border-color:#fff;box-shadow:-14px 0 14px -6px rgba(120,8,14,.95)}
 
 .notice{position:relative}.notice .nx{position:absolute;top:6px;right:8px;background:none;box-shadow:none;color:var(--mute);font-size:20px;line-height:1;padding:2px 8px;opacity:.7}.notice .nx:hover{opacity:1}.notice b{padding-right:28px}
+
+/* Nút đổi giao diện */
+.topnav .themebtn{display:inline-flex;align-items:center;gap:7px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #f1c84b;flex:none}
+.sw.red{background:#a8141b}.sw.gold{background:linear-gradient(135deg,#f7d35c,#d99a12)}
+/* Giao diện Vàng kim: nền vàng kem, điểm nhấn đỏ son, viền vàng kim */
+html[data-theme="gold"]{--bg:#fbf0c8;--panel:#fff5d2;--card:#fffbe8;--ink:#4a1109;--mute:#8c5a26;--line:#e0b955;--blue:#c4161c;--blue2:#dc2a22;--sky:#d9a21b;--amber:#dba81f;--tint:#fae29a;--danger:#a00d0d;--sh:0 8px 24px rgba(170,105,10,.24);color-scheme:light}
+html[data-theme="gold"] body{background-image:radial-gradient(rgba(190,130,20,.13) 1px,transparent 1px)}
+html[data-theme="gold"] h2{color:var(--blue)}
+html[data-theme="gold"] .hero{background:linear-gradient(90deg,rgba(178,12,20,.96) 0,rgba(192,20,26,.9) 45%,rgba(200,26,30,.62) 100%),url(assets/banner.jpg) 60% 40%/cover,var(--blue);border-bottom:6px double #f4cf55}
+html[data-theme="gold"] .bar{background:linear-gradient(180deg,#cc1a20,#b00f16);box-shadow:0 -3px 14px rgba(160,90,10,.35)}
+html[data-theme="gold"] .treebox{background:#f7e7ad url(assets/tree-bg-gold.webp) center top/auto 100% no-repeat;--line:#b3151b}
+html[data-theme="gold"] .treebox.bg-blur{background:#f3e0a0 url(assets/tree-bg-gold-blur.webp) center top/auto 100% no-repeat}
+html[data-theme="gold"] .treebox.bg-off{background:#f6e4a6}
+html[data-theme="gold"] .treebox .p.sel{outline-color:#c4161c}
+html[data-theme="gold"] .tools{background:rgba(150,10,16,.86);border-color:#f4cf55}
+
+/* Vàng kim: khung, nền và viền thẻ đổi sang đỏ son – vàng kim cho hợp nền */
+html[data-theme="gold"] .avf::after{background-image:url(assets/frame-round-gold.webp)}
+html[data-theme="gold"] .p .ava{border-color:#d9a21b}
+html[data-theme="gold"] .p.sel{filter:drop-shadow(0 0 8px rgba(196,22,28,.55))}
+
+/* Vàng kim: cây chỉ hiện tên — không khung thẻ, không avatar, không dòng phụ */
+html[data-theme="gold"] .p,html[data-theme="gold"] .p:not(.f){background:none;border:0;border-image:none;border-radius:0;box-shadow:none;min-width:84px;max-width:132px;min-height:0;padding:8px 10px}
+html[data-theme="gold"] .p .avf,html[data-theme="gold"] .p small,html[data-theme="gold"] .p.dead::after,html[data-theme="gold"] .p:not(.f).dead::after{display:none}
+html[data-theme="gold"] .p b,html[data-theme="gold"] .p:not(.f) b{color:#000;text-shadow:0 0 3px #fffbe8,0 0 6px #fffbe8,0 0 10px rgba(255,251,232,.9)}
+html[data-theme="gold"] .p.sel{filter:none;border-radius:8px}
+html[data-theme="gold"] .cw.nmw{min-height:0}
+/* Vàng kim: bỏ nút thu gọn (−) trên cây; nút +N của nhánh đang thu gọn vẫn giữ để mở lại */
+html[data-theme="gold"] .tg:not(.cl){display:none}
+/* Vàng kim: bỏ đường Chi Trưởng trên cây */
+html[data-theme="gold"] .treebox .gold-thread{display:none}

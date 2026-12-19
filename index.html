@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>try{var t=localStorage.getItem('gp_theme');if(t==='gold')document.documentElement.dataset.theme='gold'}catch(e){}</script>
 </head>
 <body>
 <div class="hero">
@@ -160,10 +161,12 @@ function renderNav() {
   const req = canEdit() ? '' : '<button type="button" id="nReq">Đề xuất thêm thành viên</button>';   // đứng ngay sau "Thành viên"
   $('topnav').innerHTML = items.map(it => btn(it) + (it[0] === 'people' ? req : '')).join('')
     + (S.role === 'admin' ? '<a href="admin.html">Quản trị</a>' : '')
+    + `<button type="button" id="nTheme" class="themebtn" aria-label="Đổi giao diện" title="Đổi giao diện"><i class="sw ${theme}"></i>${themeName()}</button>`
     + `<button type="button" id="nAcc" class="auth">${S.user ? 'Tài khoản' : 'Đăng nhập'}</button>`;
   $('topnav').querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
   if ($('nReq')) $('nReq').onclick = () => openReq();
   if ($('nAcc')) $('nAcc').onclick = openAccount;
+  $('nTheme').onclick = () => setTheme(nextTheme());
 }
 $('fab').onclick = () => go('people');
 $('backFab').onclick = () => go('tree');
@@ -266,6 +269,18 @@ function setTreeMode(m) {
   applyTreeBg();
   renderTree();
 }
+// ---------- Giao diện: Đỏ son (mặc định) / Vàng kim (nhớ lựa chọn trên máy) ----------
+const THEMES = [['red', 'Đỏ son'], ['gold', 'Vàng kim']];
+let theme = document.documentElement.dataset.theme === 'gold' ? 'gold' : 'red';
+function setTheme(t) {
+  theme = t;
+  if (t === 'gold') document.documentElement.dataset.theme = 'gold'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('gp_theme', t); } catch (e) {}
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === 'gold' ? '#c4161c' : '#a8141b';
+  renderNav(); renderTools();
+}
+const nextTheme = () => THEMES[(THEMES.findIndex(x => x[0] === theme) + 1) % THEMES.length][0];
+const themeName = () => THEMES.find(x => x[0] === theme)[1];
 // ---------- Nền cây: đậm / mờ / tắt (nhớ lựa chọn trên máy) ----------
 const BG_MODES = [['full', 'Nền: Đậm'], ['blur', 'Nền: Mờ'], ['off', 'Nền: Tắt']];
 let treeBg = 'full';
@@ -274,8 +289,25 @@ function applyTreeBg() {
   const b = $('v-tree');
   b.classList.toggle('bg-blur', treeBg === 'blur');
   b.classList.toggle('bg-off', treeBg === 'off' || treeMode === 'all');
+  queueBg();
 }
 applyTreeBg();
+// Ảnh nền đứng yên theo khung còn cây thì cuộn/thu phóng, nên trục giữa của nền (trống đồng, bảng tên) bị lệch khỏi trục gốc cây.
+// Dời ảnh nền theo chiều ngang để tâm ảnh luôn nằm đúng trục của thẻ gốc.
+var bgRaf = 0;   // var + function khai báo: được gọi sớm từ applyTreeBg()
+function syncBg() {
+  const box = $('v-tree'); if (!box || box.hidden) return;
+  if (box.classList.contains('bg-off')) { box.style.backgroundPosition = ''; return; }
+  const el = $('tree').querySelector(':scope > li .unit, :scope > li .fam');
+  if (!el) { box.style.backgroundPosition = ''; return; }
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const axis = r.left + r.width / 2 - (b.left + box.clientLeft), imgW = box.clientHeight * (3264 / 1312);
+  box.style.backgroundPosition = Math.round(axis - imgW / 2) + 'px top';
+}
+function queueBg() { cancelAnimationFrame(bgRaf); bgRaf = requestAnimationFrame(syncBg); }
+$('v-tree').addEventListener('scroll', queueBg, { passive: true });
+window.addEventListener('resize', queueBg);
+new ResizeObserver(queueBg).observe($('v-tree'));
 // Đưa khung nhìn về nơi có nhánh (gốc cây, hoặc người đang xem nhánh) để không bị thấy khoảng trống
 function centerTree(smooth, mode, scope) {   // scope: chỉ xét các thẻ trong một nhánh (li) khi mode = 'last'
   const box = $('v-tree'); if (box.hidden) return;
@@ -307,6 +339,7 @@ function setZoom(z, cx, cy) {   // cx, cy: điểm giữ cố định, tính t�
   const px = (box.scrollLeft + cx - tr.offsetLeft) / zoom, py = (box.scrollTop + cy - tr.offsetTop) / zoom;
   zoom = z; tr.style.zoom = z;
   box.scrollLeft = px * z + tr.offsetLeft - cx; box.scrollTop = py * z + tr.offsetTop - cy;
+  syncBg();
   if ($('tZ1')) $('tZ1').textContent = Math.round(z * 100) + '%';
 }
 {
@@ -352,7 +385,8 @@ function renderTools() {
     root: I('<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
     shot: I('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/>'),
     bg: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>'),
-    back: I('<path d="M15 5l-7 7 7 7"/>')
+    back: I('<path d="M15 5l-7 7 7 7"/>'),
+    pal: I('<path d="M12 3a9 9 0 100 18c1.4 0 2-1 1.5-2.1-.5-1.1.2-2.4 1.5-2.4H17a4 4 0 004-4c0-5-4-9.5-9-9.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/>')
   };
   const tb = (id, ic, label, cls = '') => `<button id="${id}" class="tb ${cls}" aria-label="${label}" title="${label}">${ic}<span class="tl">${label}</span></button>`;
   const bgLabel = BG_MODES.find(m => m[0] === treeBg)[1];
@@ -363,7 +397,7 @@ function renderTools() {
   $('treeTools').innerHTML =
     (focus ? `<span class="fnote">Nhánh của <b>${esc(focus.full_name)}</b></span>${tb('tAll', ICON.back, 'Xem cả họ', 'gold')}${sep}` : '')
     + `${zb}${sep}`
-    + `<span class="tgrp">${treeMode === 'male' ? tb('tBg', ICON.bg, bgLabel) : ''}${tb('tShot', ICON.shot, 'Chụp ảnh')}</span>`
+    + `<span class="tgrp">${tb('tTheme', ICON.pal, themeName())}${treeMode === 'male' ? tb('tBg', ICON.bg, bgLabel) : ''}${tb('tShot', ICON.shot, 'Chụp ảnh')}</span>`
     + (focus ? '' : `${sep}<span class="fnote">${count}</span>`);
 }
 // ---------- Chụp ảnh cây đang hiển thị (ẩn thanh công cụ, nút thu gọn/mở nhánh, viền chọn) ----------
@@ -451,12 +485,13 @@ async function shotTree() {
           img.removeAttribute('onerror'); img.removeAttribute('loading'); img.removeAttribute('crossorigin'); img.src = data[i];
         });
         if (level >= 2) b.querySelectorAll('svg').forEach(e => e.remove());
-        Object.assign(b.style, { width: w + 'px', height: bgOff ? 'auto' : HX + 'px', overflow: 'visible', margin: '0', boxShadow: 'none', borderRadius: '0', position: 'relative' });
+        Object.assign(b.style, { backgroundPosition: '', width: w + 'px', height: bgOff ? 'auto' : HX + 'px', overflow: 'visible', margin: '0', boxShadow: 'none', borderRadius: '0', position: 'relative' });
         b.style.setProperty('--H', (bgOff ? H : HX) + 'px');           // đệm trên/dưới theo đúng tỉ lệ ảnh nền (bảng tên 25%, chân 13%)
         const ct = doc.getElementById('tree');
         ct.style.zoom = '1';                                           // chụp ở 100%, bất kể đang thu phóng
         ct.querySelector(':scope > .gold-thread')?.remove();
-        drawGold(ct, 1);                                               // vẽ lại đường Chi Trưởng theo đúng bố cục của bản sao (tránh lệch)
+        drawGold(ct, 1);
+        if (document.documentElement.dataset.theme === 'gold') ct.querySelector(':scope > .gold-thread')?.remove();   // Vàng kim: ảnh chụp cũng không có đường Chi Trưởng                                               // vẽ lại đường Chi Trưởng theo đúng bố cục của bản sao (tránh lệch)
       }
     });
     const toBlob = c => new Promise((ok, no) => { try { c.toBlob(ok, 'image/png'); } catch (e) { no(e); } });
@@ -540,6 +575,7 @@ function renderTree() {
   $('empty').hidden = S.M.length > 0;
   renderTools();
   drawGold();
+  queueBg();
 }
 // Đánh dấu người đang chọn mà không dựng lại cả cây
 function markSel() {
@@ -581,7 +617,8 @@ $('tree').addEventListener('click', e => {
 });
 $('treeTools').onclick = e => {
   const id = e.target.closest('button')?.id;
-  if (id === 'tOpen') {   // mở hết nhưng giữ nguyên vị trí đang xem: lấy thẻ gần tâm khung làm mốc rồi cuộn bù sau khi vẽ lại
+  if (id === 'tTheme') setTheme(nextTheme());
+  else if (id === 'tOpen') {   // mở hết nhưng giữ nguyên vị trí đang xem: lấy thẻ gần tâm khung làm mốc rồi cuộn bù sau khi vẽ lại
     const box = $('v-tree'), b = box.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
     const sel = focusId && F ? $('tree').querySelector(`.p[data-id="${F.anchor}"]`) : null;
     let best = sel, bd = Infinity;
