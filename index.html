@@ -19,6 +19,7 @@
     <button id="accBtn" class="round" aria-label="Tài khoản" hidden></button>
   </div>
   <p class="sub" id="today"></p>
+  <nav class="topnav" id="topnav" aria-label="Điều hướng"></nav>
 </div>
 
 <dialog id="login"></dialog>
@@ -64,9 +65,7 @@
 
 <main id="app" hidden>
   <section id="v-home" class="sheet">
-    <div class="stats" id="stats"></div>
     <div id="notices"></div>
-    <div class="tiles" id="tiles"></div>
     <div id="nextGio"></div>
   </section>
   <div id="v-tree" class="treebox" hidden><div class="tools" id="treeTools"></div><ul class="tree" id="tree"></ul><div id="empty" hidden>Chưa có thành viên nào.</div></div>
@@ -110,8 +109,8 @@
 </main>
 
 <div class="bar" id="bar">
-  <button data-v="home">__home__Trang chủ</button>
-  <button data-v="tree">__tree__Cây</button>
+  <button data-v="tree">__tree__Gia Phả</button>
+  <button data-v="chart">__link__Sơ Đồ</button>
   <span class="gap"></span>
   <button data-v="gio">__cal__Ngày giỗ</button>
   <button id="navAcc">__user__Tài khoản</button>
@@ -132,7 +131,7 @@ $('backFab').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="
 $('loginBtn').innerHTML = ic('login', 22);
 $('accBtn').innerHTML = ic('user', 22);
 
-let selected = null, view = 'home';
+let selected = null, view = 'tree';
 const T0 = new Date();
 { const [ld, lm, ly] = solarToLunar(T0.getDate(), T0.getMonth() + 1, T0.getFullYear());
   $('today').textContent = `Hôm nay ${solarText(T0)} dương lịch · ${p2(ld)}/${p2(lm)} âm lịch, năm ${canChi(ly)}`; }
@@ -140,17 +139,33 @@ const T0 = new Date();
 const BACK_VIEWS = ['people', 'rel', 'gio', 'map', 'dinh'];
 function go(v) {
   view = v;
-  ['home', 'tree', 'people', 'rel', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== v);
-  document.querySelectorAll('#bar [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const el = v === 'chart' ? 'tree' : v;   // Gia Phả và Sơ Đồ Thế Hệ dùng chung khung #v-tree
+  if (v === 'tree') setTreeMode('male'); else if (v === 'chart') setTreeMode('all');
+  ['home', 'tree', 'people', 'rel', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== el);
+  document.querySelectorAll('#bar [data-v], #topnav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  syncHome();
   $('backFab').hidden = !BACK_VIEWS.includes(v);   // nút quay lại nổi: hiện ở các trang con, ẩn ở Trang chủ và Cây
   if (v === 'people') $('q').focus();
   if (v === 'map') renderMap();
   window.scrollTo(0, 0);
-  if (v === 'tree') requestAnimationFrame(() => centerTree());
+  if (v === 'tree' || v === 'chart') requestAnimationFrame(() => centerTree());
 }
 document.querySelectorAll('#bar [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+// Thông báo + giỗ sắp tới chỉ hiện phía trên Gia Phả, và chỉ khi có nội dung
+function syncHome() { $('v-home').hidden = !(view === 'tree' && ($('notices').innerHTML.trim() || $('nextGio').innerHTML.trim())); }
+// Thanh điều hướng chính (thay cho các ô chức năng ở trang chủ)
+function renderNav() {
+  const items = [['tree', 'Gia Phả'], ['chart', 'Sơ Đồ Thế Hệ'], ['people', 'Thành viên'], ['rel', 'Mối quan hệ'], ['gio', 'Ngày giỗ'], ['map', 'Bản đồ mộ phần'], ['dinh', 'Suất đinh']];
+  $('topnav').innerHTML = items.map(([v, t]) => `<button type="button" data-v="${v}" class="${view === v ? 'on' : ''}">${t}</button>`).join('')
+    + (canEdit() ? '' : '<button type="button" id="nReq">Đề xuất thêm thành viên</button>')
+    + (S.role === 'admin' ? '<a href="admin.html">Quản trị</a>' : '')
+    + `<button type="button" id="nAcc" class="auth">${S.user ? 'Tài khoản' : 'Đăng nhập'}</button>`;
+  $('topnav').querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
+  if ($('nReq')) $('nReq').onclick = () => openReq();
+  if ($('nAcc')) $('nAcc').onclick = openAccount;
+}
 $('fab').onclick = () => go('people');
-$('backFab').onclick = () => go('home');
+$('backFab').onclick = () => go('tree');
 const openAccount = () => S.user ? $('acct').showModal() : $('login').showModal();
 $('navAcc').onclick = openAccount;
 $('accBtn').onclick = () => $('acct').showModal();
@@ -159,16 +174,12 @@ $('acctClose').onclick = () => $('acct').close();
 // ---------- Trang chủ ----------
 function home() {
   const gios = S.M.filter(m => !m.hide_gio).map(m => ({ m, g: nextGio(m) })).filter(x => x.g).sort((a, b) => a.g.date - b.g.date);
-  $('stats').innerHTML = `<div class="stat"><b>${S.M.length}</b>thành viên</div><div class="stat"><b>${Math.max(0, ...S.M.map(m => m.generation || 0))}</b>đời</div><div class="stat"><b>${gios.filter(x => x.g.days <= 30).length}</b>giỗ trong 30 ngày</div>`;
-  const tile = (id, icon, label, href) => `<${href ? `a href="${href}"` : `button id="${id}"`} class="tile"><span class="ic">${ic(icon, 32)}</span>${label}</${href ? 'a' : 'button'}>`;
-  $('tiles').innerHTML = tile('tTree', 'tree', 'Cây phả hệ') + tile('tPeople', 'people', 'Thành viên') + tile('tRel', 'link', 'Mối quan hệ') + tile('tGio', 'cal', 'Ngày giỗ') + tile('tMap', 'pin', 'Bản đồ mộ phần') + tile('tDinh', 'user', 'Suất đinh') + (canEdit() ? '' : tile('tReq', 'people', 'Đề xuất thêm thành viên')) +
-    (S.role === 'admin' ? tile('', 'gear', 'Quản trị', 'admin.html') : tile('tAcc', 'user', S.user ? 'Tài khoản' : 'Đăng nhập'));
-  $('tTree').onclick = () => go('tree'); $('tPeople').onclick = () => go('people'); $('tRel').onclick = () => go('rel'); $('tGio').onclick = () => go('gio'); $('tMap').onclick = () => go('map'); $('tDinh').onclick = () => go('dinh'); if ($('tReq')) $('tReq').onclick = () => openReq();
-  if ($('tAcc')) $('tAcc').onclick = openAccount;
+  renderNav();
   const n = gios[0];
   $('nextGio').innerHTML = n ? `<div class="amber">${ic('cal', 30)}<div><b>Giỗ sắp tới: ${esc(n.m.full_name)}</b>
     <small>${p2(n.g.ld)}/${p2(n.g.lm)} âm lịch · ${solarText(n.g.date)} dương lịch · ${n.g.days === 0 ? 'hôm nay' : 'còn ' + n.g.days + ' ngày'}</small></div>${canEdit() ? `<button type="button" class="gx" id="gioHide" aria-label="Ẩn thông báo giỗ của ${esc(n.m.full_name)}" title="Ẩn giỗ của người này">×</button>` : ''}</div>` : '';
   if ($('gioHide')) $('gioHide').onclick = () => setHideGio(n.m.id, true);
+  syncHome();
 }
 
 // ---------- Cây ----------
@@ -241,12 +252,16 @@ function node(id, seen, d, ld = false) {   // ld: người này nằm trên dòn
   const col = (c, pos) => `<div class="wf"><div class="cw ${pos}${c.nm ? ' nmw' : ''}">${c.card}${c.pill}</div>${kidsUl(c.kids)}</div>`;
   return `<li class="${isC ? 'cl' : ''}${ld ? ' ld' : ''}"><div class="fam"><div class="wf"><div class="cw f">${card(m)}${tg}</div></div>${cols.map((c, i) => col(c, i === cols.length - 1 ? 'l' : 'm')).join('')}</div></li>`;
 }
-// ---------- Chế độ hiển thị: chỉ nam (mặc định) / đầy đủ thành viên (nhớ lựa chọn trên máy) ----------
+// ---------- Hai phần: Gia Phả (chỉ nam, hiển thị chính) / Sơ Đồ Thế Hệ (đầy đủ cả nữ, vợ/chồng — cây dữ liệu) ----------
 let treeMode = 'male';
-// Luôn mở cây ở chế độ chỉ nam (đủ các đời); nút "Hiển thị" chỉ đổi trong phiên đang xem, không nhớ 'Đầy đủ' cho lần sau
-try { localStorage.removeItem('gp_treemode'); } catch (e) {}
+const TS = { male: { focusId: null, collapsed: new Set(), collapsedF: new Set() }, all: { focusId: null, collapsed: new Set(), collapsedF: new Set() } };
+const treeView = () => treeMode === 'all' ? 'chart' : 'tree';
 function setTreeMode(m) {
+  if (m === treeMode) return;
+  TS[treeMode] = { focusId, collapsed, collapsedF };   // cất trạng thái phần đang xem
   treeMode = m;
+  ({ focusId, collapsed, collapsedF } = TS[m]);          // lấy lại trạng thái phần kia
+  applyTreeBg();
   renderTree();
 }
 // ---------- Nền cây: đậm / mờ / tắt (nhớ lựa chọn trên máy) ----------
@@ -256,7 +271,7 @@ try { const v = localStorage.getItem('gp_treebg'); if (BG_MODES.some(m => m[0] =
 function applyTreeBg() {
   const b = $('v-tree');
   b.classList.toggle('bg-blur', treeBg === 'blur');
-  b.classList.toggle('bg-off', treeBg === 'off');
+  b.classList.toggle('bg-off', treeBg === 'off' || treeMode === 'all');
 }
 applyTreeBg();
 // Đưa khung nhìn về nơi có nhánh (gốc cây, hoặc người đang xem nhánh) để không bị thấy khoảng trống
@@ -328,14 +343,26 @@ function setZoom(z, cx, cy) {   // cx, cy: điểm giữ cố định, tính t�
   box.addEventListener('touchend', e => { if (e.touches.length < 2) pin = null; });
 }
 function renderTools() {
-  const zb = `<span class="zbox" style="display:inline-flex;gap:4px;align-items:center"><button id="tZo" class="zb" aria-label="Thu nhỏ">−</button><button id="tZ1" class="zb" aria-label="Về 100%">${Math.round(zoom * 100)}%</button><button id="tZi" class="zb" aria-label="Phóng to">+</button></span>`;
+  const I = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    open: I('<path d="M7 9l5-5 5 5M7 15l5 5 5-5"/>'),
+    shut: I('<path d="M7 4l5 5 5-5M7 20l5-5 5 5"/>'),
+    root: I('<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
+    shot: I('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/>'),
+    bg: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>'),
+    back: I('<path d="M15 5l-7 7 7 7"/>')
+  };
+  const tb = (id, ic, label, cls = '') => `<button id="${id}" class="tb ${cls}" aria-label="${label}" title="${label}">${ic}<span class="tl">${label}</span></button>`;
   const bgLabel = BG_MODES.find(m => m[0] === treeBg)[1];
-  const modeLabel = treeMode === 'male' ? 'Hiển thị: Chỉ nam' : 'Hiển thị: Đầy đủ';
-  const count = treeMode === 'male' ? `${$('tree').querySelectorAll('.p').length} nam` : `${S.M.length} thành viên`;
-  const common = `<button id="tMode" aria-label="Đổi chế độ hiển thị">${modeLabel}</button><button id="tOpen">Mở hết</button><button id="tShut">Thu gọn</button><button id="tRoot">Về gốc</button><button id="tShot" aria-label="Chụp ảnh cây đang hiển thị">Chụp ảnh</button>${zb}<button id="tBg" aria-label="Đổi kiểu nền cây">${bgLabel}</button><button id="tGold" aria-pressed="${goldOn}" aria-label="Chi Trưởng: ${goldOn ? 'đang bật' : 'đang tắt'}" title="Chi Trưởng: nối dòng con trai trưởng">${goldOn ? '★ Bật' : '★ Tắt'}</button>`;
-  $('treeTools').innerHTML = focusId && get(focusId)
-    ? `<span class="fnote">Nhánh của <b>${esc(get(focusId).full_name)}</b></span><button id="tAll" class="primary">Xem cả họ</button>${common}`
-    : `${common}<span class="fnote">${count}</span>`;
+  const count = treeMode === 'male' ? `${$('tree').querySelectorAll('.p').length} nam` : `${S.M.length} thành viên · sơ đồ dữ liệu`;
+  const sep = '<i class="tsep" aria-hidden="true"></i>';
+  const zb = `<span class="tgrp zbox"><button id="tZo" class="zb" aria-label="Thu nhỏ">−</button><button id="tZ1" class="zb" aria-label="Về 100%">${Math.round(zoom * 100)}%</button><button id="tZi" class="zb" aria-label="Phóng to">+</button></span>`;
+  const focus = focusId && get(focusId);
+  $('treeTools').innerHTML =
+    (focus ? `<span class="fnote">Nhánh của <b>${esc(focus.full_name)}</b></span>${tb('tAll', ICON.back, 'Xem cả họ', 'gold')}${sep}` : '')
+    + `<span class="tgrp">${tb('tOpen', ICON.open, 'Mở hết')}${tb('tShut', ICON.shut, 'Thu gọn')}${tb('tRoot', ICON.root, 'Về gốc')}</span>${sep}${zb}${sep}`
+    + `<span class="tgrp">${treeMode === 'male' ? tb('tBg', ICON.bg, bgLabel) : ''}${tb('tShot', ICON.shot, 'Chụp ảnh')}</span>`
+    + (focus ? '' : `${sep}<span class="fnote">${count}</span>`);
 }
 // ---------- Chụp ảnh cây đang hiển thị (ẩn thanh công cụ, nút thu gọn/mở nhánh, viền chọn) ----------
 let shotBusy = false, h2cPromise = null;
@@ -450,8 +477,7 @@ async function shotTree() {
   finally { shotBusy = false; setLbl('Chụp ảnh'); if (note) setTimeout(() => alert(note), 500); }
 }
 // ---------- Chi Trưởng: đường nối đậm từ tổ tiên xuống người nối chi trưởng mỗi đời (bật/tắt, nhớ trên máy) ----------
-let goldOn = true;
-try { if (localStorage.getItem('gp_gold') === 'off') goldOn = false; } catch (e) {}
+const goldOn = true;   // đường Chi Trưởng luôn hiển thị
 const truongOf = id => {   // người nối Chi Trưởng của một người: đã đặt tay (members.truong_child) hoặc mặc định là con trai đầu
   const ks = kidsOf(id).filter(k => get(k)?.gender === 'male'), c = get(id)?.truong_child;
   return c && ks.includes(c) ? c : ks[0];
@@ -521,15 +547,22 @@ function markSel() {
 const showCard = id => setTimeout(() => document.querySelector(`.p[data-id="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), 50);
 const hiddenNow = id => treeMode === 'male' && !document.querySelector(`.p[data-id="${id}"]`);
 function focusOn(id) {
+  const prev = focusId;
   focusId = id; collapsedF = new Set(); collapseDepth = null; renderTree();
-  if (hiddenNow(id)) setTreeMode('all');   // người này không hiện ở chế độ chỉ nam
-  go('tree'); showCard(id);
+  if (hiddenNow(id)) {   // người này không có trong Gia Phả (nữ, dâu/rể): chuyển sang Sơ Đồ Thế Hệ
+    focusId = prev; renderTree();
+    setTreeMode('all'); focusId = id; collapsedF = new Set(); renderTree();
+  }
+  go(treeView()); showCard(id);
 }
 function reveal(id) {   // mở các nhánh đang thu gọn dẫn tới người này
-  focusId = null; const p = pathOf(id);
-  p.set.forEach(x => { if (x !== p.anchor) collapsed.delete(x); });
-  renderTree();
-  if (hiddenNow(id)) setTreeMode('all');
+  const open = () => {
+    focusId = null; const p = pathOf(id);
+    p.set.forEach(x => { if (x !== p.anchor) collapsed.delete(x); });
+    renderTree();
+  };
+  open();
+  if (hiddenNow(id)) { setTreeMode('all'); open(); }
 }
 $('tree').addEventListener('click', e => {
   const t = e.target.closest('[data-tg]'); if (!t) return;
@@ -559,10 +592,8 @@ $('treeTools').onclick = e => {
   }
   else if (id === 'tShut') { csOf().clear(); collapseDepth = 1; renderTree(); centerTree(); }
   else if (id === 'tAll') { focusId = null; renderTree(); centerTree(); }
-  else if (id === 'tMode') { setTreeMode(treeMode === 'male' ? 'all' : 'male'); centerTree(); }
   else if (id === 'tRoot') centerTree(true);
   else if (id === 'tShot') shotTree();
-  else if (id === 'tGold') { goldOn = !goldOn; try { localStorage.setItem('gp_gold', goldOn ? 'on' : 'off'); } catch (e) {} renderTools(); drawGold(); }
   else if (id === 'tBg') {
     treeBg = BG_MODES[(BG_MODES.findIndex(m => m[0] === treeBg) + 1) % BG_MODES.length][0];
     try { localStorage.setItem('gp_treebg', treeBg); } catch (e) {}
@@ -930,7 +961,7 @@ function panel() {
     };
     if ($('ordBox')) $('ordBox').onclick = e => { const b = e.target.closest('[data-mv]'); if (b) moveSpouse(m, b.dataset.mv, +b.dataset.d); };
   }
-  $('b_view').onclick = () => { const id = m.id; dlg.close(); reveal(id); go('tree'); showCard(id); };
+  $('b_view').onclick = () => { const id = m.id; dlg.close(); reveal(id); go(treeView()); showCard(id); };
   $('b_branch').onclick = () => { const id = m.id; dlg.close(); focusOn(id); };
   $('b_rel').onclick = () => { const id = m.id; dlg.close(); REL.a = id; REL.b = null; REL.qb = ''; relAll(); go('rel'); };
   if ($('b_close')) $('b_close').onclick = () => dlg.close();
@@ -1060,7 +1091,7 @@ async function loadNotices() {
     html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
       + (data.length > noticeLimit ? `<div class="row"><button id="noticeMore">Xem thêm (${data.length - noticeLimit})</button></div>` : '');
   }
-  box.innerHTML = html;
+  box.innerHTML = html; syncHome();
   if ($('noticeMore')) $('noticeMore').onclick = () => { noticeLimit += 5; loadNotices(); };
 }
 

@@ -262,3 +262,29 @@ label.chk input{width:auto;margin:0}
 
 .mpimg{display:block;margin:0 0 8px}.mpimg img{display:block;width:100%;height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#f3e6d8}
 [data-zoom]{cursor:zoom-in}
+.tools .seg{display:inline-flex;gap:0;border-radius:12px;overflow:hidden;border:1px solid var(--line)}.tools .seg button{border-radius:0;box-shadow:none;border:0}
+
+.topnav{position:relative;max-width:1000px;margin:14px auto 0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 0 4px}
+.topnav::-webkit-scrollbar{display:none}
+.topnav button,.topnav a{flex:none;white-space:nowrap;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;box-shadow:none;text-decoration:none;display:inline-block;cursor:pointer}
+.topnav .on{background:#fff;color:var(--blue);font-weight:600;border-color:#fff}
+#v-home:not([hidden]) ~ #v-tree{margin-top:14px}
+
+/* Thanh công cụ cây: viên thuốc đỏ sẫm viền vàng, nút biểu tượng + nhãn */
+.tools{gap:6px 4px;padding:6px 8px;border-radius:18px;background:rgba(52,3,6,.7);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(232,181,63,.6);box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.tools .tgrp{display:inline-flex;align-items:center;gap:2px}
+.tools .tsep{width:1px;height:20px;background:rgba(232,181,63,.4);margin:0 6px;flex:none}
+.tools button{background:transparent;color:#ffe7a8;box-shadow:none;border:0;border-radius:12px;font-size:13px;font-weight:500}
+.tools .tb{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;white-space:nowrap}
+.tools .tb:hover,.tools .zb:hover{background:rgba(232,181,63,.2)}
+.tools .tb:active,.tools .zb:active{background:rgba(232,181,63,.32)}
+.tools .tb.gold{background:linear-gradient(180deg,#f3c95a,#e0a82a);color:#4a0a0a;font-weight:700;padding:7px 12px}
+.tools .tb.gold:hover{filter:brightness(1.06)}
+.tools .zbox{background:rgba(255,231,168,.1);border-radius:12px;padding:1px}
+.tools .zb{min-width:32px;padding:6px 8px;font-weight:700;color:#ffe7a8}
+.tools #tZ1{min-width:52px;font-variant-numeric:tabular-nums;font-weight:600}
+.treebox .tools .fnote{border:0;background:none;box-shadow:none;color:#ffe7a8;font-size:12.5px;padding:0 6px;opacity:.92}
+.tools .fnote b{color:#fff}
+@media (max-width:560px){.tools .tb:not(.gold) .tl{display:none}.tools .tb{padding:8px 9px}.tools .tsep{margin:0 3px}}
+#loginBtn,#accBtn{display:none!important}
+.topnav .auth{margin-left:auto;position:sticky;right:0;background:#fff;color:var(--blue);font-weight:700;border-color:#fff;box-shadow:-14px 0 14px -6px rgba(120,8,14,.95)}
