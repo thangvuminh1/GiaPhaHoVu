@@ -7,7 +7,7 @@
 <title>VŨ TỘC GIA PHẢ KÝ</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>try{var t=localStorage.getItem('gp_theme');if(t==='gold')document.documentElement.dataset.theme='gold'}catch(e){}</script>
@@ -149,7 +149,7 @@ function go(v) {
   if (v === 'people') $('q').focus();
   if (v === 'map') renderMap();
   window.scrollTo(0, 0);
-  if (v === 'tree' || v === 'chart') requestAnimationFrame(() => centerTree());
+  if (v === 'tree' || v === 'chart') requestAnimationFrame(() => { centerTree(); fitFirst(); flipIn(); });
 }
 document.querySelectorAll('#bar [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
 // Thông báo + giỗ sắp tới chỉ hiện phía trên Gia Phả, và chỉ khi có nội dung
@@ -333,7 +333,7 @@ function centerTree(smooth, mode, scope) {   // scope: chỉ xét các thẻ tro
 }
 // ---------- Kéo để di chuyển & thu phóng cây ----------
 let zoom = 1;
-const ZMIN = .3, ZMAX = 1.6;
+const ZMIN = .1, ZMAX = 1.6;
 function setZoom(z, cx, cy) {   // cx, cy: điểm giữ cố định, tính từ góc khung cây (mặc định: tâm khung)
   const box = $('v-tree'), tr = $('tree');
   z = Math.min(ZMAX, Math.max(ZMIN, Math.round(z * 100) / 100));
@@ -510,6 +510,7 @@ async function shotTree() {
         b.querySelectorAll('.tg').forEach(e => e.remove());            // nút +N / −
         b.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
         b.classList.remove('drag');
+        b.querySelectorAll('.p').forEach(e => e.style.animation = 'none');
         [...b.querySelectorAll('#tree img')].forEach((img, i) => {
           if (level >= 1 || !data[i]) return placeholder(img);
           img.removeAttribute('onerror'); img.removeAttribute('loading'); img.removeAttribute('crossorigin'); img.src = data[i];
@@ -593,6 +594,50 @@ function drawGold(tr = $('tree'), z = zoom || 1) {   // tr, z: cho phép vẽ l�
   if (window.ResizeObserver) new ResizeObserver(later).observe($('tree'));   // vẽ lại khi cây đổi kích thước hoặc vừa hiện ra
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
 }
+// ---------- Mở trang: thẻ lật xoay vào lần lượt từ đời trên xuống ----------
+// ---------- Mở trang: thu nhỏ để thấy toàn bộ cây (chỉ lần đầu; sau đó người xem tự phóng to) ----------
+let fitted = false;
+function fitFirst() {
+  const box = $('v-tree'), tr = $('tree'), cards = [...tr.querySelectorAll('.p')];
+  if (fitted || !cards.length || !cards[0].getClientRects().length) return;
+  fitted = true;
+  cards.forEach(c => c.getAnimations().forEach(a => { if (a.id === 'flip') a.cancel(); }));   // đo khi thẻ chưa xoay
+  const extent = () => {
+    const r = cards.map(c => c.getBoundingClientRect());
+    return { l: Math.min(...r.map(q => q.left)), r: Math.max(...r.map(q => q.right)), b: Math.max(...r.map(q => q.bottom)) };
+  };
+  box.scrollTo(0, 0);
+  const b = box.getBoundingClientRect(), t = tr.getBoundingClientRect(), e = extent(), bar = $('bar').getBoundingClientRect();
+  const floor = Math.min(b.bottom, bar.height && bar.top > t.top ? bar.top : innerHeight);   // không để thanh menu dưới che đời cuối
+  const k = Math.min((box.clientWidth - 24) / (e.r - e.l), (floor - t.top - 16) / (e.b - t.top), 1 / zoom);
+  setZoom(Math.max(.18, Math.floor(zoom * k * 100) / 100));   // không thu nhỏ quá 18% khi mở trang
+  const n = extent();
+  box.scrollLeft += (n.l + n.r) / 2 - (b.left + b.width / 2);
+}
+let flipStart = 0;
+function flipIn() {
+  const cards = [...document.querySelectorAll('#tree .p')];
+  if (!cards.length || !cards[0].getClientRects().length) return;   // cây chưa hiện
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  cards.forEach(c => c.getAnimations().forEach(a => { if (a.id === 'flip') a.cancel(); }));
+  const pos = cards.map(c => ({ c, r: c.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+  let row = 0, col = 0, top = pos[0].r.top;
+  pos.forEach(o => {
+    if (o.r.top - top > 60) { row++; col = 0; top = o.r.top; }
+    o.d = row * 280 + Math.min(col++, 8) * 45;   // hết đời trên mới tới đời dưới, cùng đời lật từ trái sang
+  });
+  flipStart = flipStart || performance.now();
+  const gone = performance.now() - flipStart;   // cây vẽ lại giữa chừng thì chạy tiếp, không lật lại từ đầu
+  pos.forEach(({ c, d }) => {
+    if (d + 750 <= gone) return;
+    c.animate([
+      { transform: 'perspective(700px) rotateY(-180deg)', opacity: 0 },
+      { opacity: 1, offset: .35 },
+      { transform: 'perspective(700px) rotateY(14deg)', offset: .75 },
+      { transform: 'perspective(700px) rotateY(0deg)', opacity: 1 }
+    ], { id: 'flip', duration: 750, delay: d - gone, easing: 'ease-out', fill: 'backwards' });
+  });
+}
 function renderTree() {
   const seen = new Set();
   if (focusId && !get(focusId)) focusId = null;
@@ -607,6 +652,7 @@ function renderTree() {
   renderTools();
   drawGold();
   queueBg();
+  flipIn();
 }
 // Đánh dấu người đang chọn mà không dựng lại cả cây
 function markSel() {
