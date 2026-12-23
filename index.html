@@ -70,6 +70,11 @@
     <div id="nextGio"></div>
   </section>
   <div id="v-tree" class="treebox" hidden><div class="tools" id="treeTools"></div><ul class="tree" id="tree"></ul><div id="empty" hidden>Chưa có thành viên nào.</div></div>
+  <button type="button" class="findfab" id="findBtn" hidden>__search__Tìm trên cây</button>
+  <div class="findbox" id="findBox" role="search" hidden>
+    <div class="search"><input id="tq" type="search" placeholder="Tìm tên trên cây, không cần dấu" autocomplete="off" aria-label="Tên thành viên"><button type="button" id="findClose">Đóng</button></div>
+    <div class="list" id="tres" aria-live="polite"></div>
+  </div>
   <div class="mist" id="mist" aria-hidden="true"><i class="halo"></i><i class="m1"></i><i class="m2"></i><i class="m3"></i></div>
   <section id="v-people" class="sheet" hidden>
     <div class="search"><span id="sIc"></span><input id="q" type="search" placeholder="Tìm tên, không cần dấu"></div>
@@ -125,6 +130,7 @@
 <script src="shared.js"></script>
 <script>
 // Gắn biểu tượng vào thanh dưới
+document.getElementById('findBtn').innerHTML = document.getElementById('findBtn').innerHTML.replace('__search__', ic('search', 18));
 document.getElementById('bar').innerHTML = document.getElementById('bar').innerHTML.replace(/__(\w+)__/g, (_, n) => ic(n, 22));
 document.querySelector('.barwrap').innerHTML = document.querySelector('.barwrap').innerHTML.replace(/__(\w+)__/g, (_, n) => ic(n, 26));
 $('sIc').innerHTML = ic('search', 20);
@@ -146,6 +152,7 @@ function go(v) {
   ['home', 'tree', 'people', 'rel', 'gio', 'map', 'dinh'].forEach(x => $('v-' + x).hidden = x !== el);
   document.querySelectorAll('#bar [data-v], #topnav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   syncHome();
+  toggleFind(false);
   $('backFab').hidden = !BACK_VIEWS.includes(v);   // nút quay lại nổi: hiện ở các trang con, ẩn ở Trang chủ và Cây
   if (v === 'people') $('q').focus();
   if (v === 'map') renderMap();
@@ -662,7 +669,39 @@ function markSel() {
   document.querySelectorAll('.p.sel').forEach(c => c.classList.remove('sel'));
   if (selected) document.querySelector(`.p[data-id="${selected}"]`)?.classList.add('sel');
 }
-const showCard = id => setTimeout(() => document.querySelector(`.p[data-id="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), 50);
+// Đưa khung cây tới đúng thẻ của một người, phóng đủ lớn để đọc tên và nháy viền để dễ nhận ra
+const showCard = id => setTimeout(() => {
+  const box = $('v-tree'), c = $('tree').querySelector(`.p[data-id="${id}"]`); if (!c) return;
+  if (zoom < .8) setZoom(.9);
+  box.scrollIntoView({ block: 'start' });
+  const b = box.getBoundingClientRect(), r = c.getBoundingClientRect(), bar = $('bar').getBoundingClientRect();
+  const top = Math.max(b.top, 0), bottom = Math.min(b.bottom, bar.height ? bar.top : innerHeight);   // phần khung đang nhìn thấy
+  box.scrollTo({ left: box.scrollLeft + r.left + r.width / 2 - b.left - b.width / 2, top: box.scrollTop + r.top + r.height / 2 - (top + bottom) / 2, behavior: 'smooth' });
+  document.querySelectorAll('.p.found').forEach(x => x.classList.remove('found'));
+  c.classList.add('found'); setTimeout(() => c.classList.remove('found'), 5000);
+}, 80);
+// ---------- Tìm vị trí thành viên trên cây ----------
+function renderFind() {
+  const q = $('tq').value, all = norm(q) ? searchMembers(S.M.slice().sort(dinhSort), q) : [];
+  $('tres').innerHTML = all.slice(0, 20).map(m => {
+    const who = parentsOf(m.id).map(p => get(p)).filter(Boolean), sp = spousesOf(m.id).map(p => get(p)).filter(Boolean);   // phân biệt người trùng tên
+    const rel = who.length ? 'Con ' + who.map(p => p.full_name).join(', ') : sp.length ? (m.gender === 'female' ? 'Vợ ' : 'Chồng ') + sp.map(p => p.full_name).join(', ') : '';
+    return `<button class="rc" type="button" data-find="${m.id}">${avatarHTML(m, 40)}<span class="t"><b>${esc(m.full_name)}</b><span class="g">${[m.generation ? 'Đời ' + m.generation : '', yrs(m), esc(rel)].filter(Boolean).join(' · ')}</span></span></button>`;
+  }).join('') + (all.length > 20 ? '<p class="mute">Còn nhiều kết quả, hãy gõ thêm tên.</p>' : norm(q) && !all.length ? '<p class="mute">Không tìm thấy. Thử gõ tên gọi hoặc tên húy.</p>' : '');
+}
+const toggleFind = open => { $('findBox').hidden = !open; $('findBtn').hidden = open || !(view === 'tree' || view === 'chart'); if (open) { $('tq').value = ''; renderFind(); $('tq').focus(); } };
+function locate(id) {
+  toggleFind(false); $('tq').blur();
+  reveal(id);
+  if (view !== treeView()) go(treeView());
+  showCard(id);
+}
+$('findBtn').onclick = () => toggleFind(true);
+$('findClose').onclick = () => toggleFind(false);
+$('tq').addEventListener('input', renderFind);
+$('tq').addEventListener('keydown', e => { if (e.key === 'Enter') $('tres').querySelector('[data-find]')?.click(); });
+$('findBox').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); toggleFind(false); } });
+$('tres').addEventListener('click', e => { const b = e.target.closest('[data-find]'); if (b) locate(b.dataset.find); });
 const hiddenNow = id => treeMode === 'male' && !document.querySelector(`.p[data-id="${id}"]`);
 function focusOn(id) {
   const prev = focusId;

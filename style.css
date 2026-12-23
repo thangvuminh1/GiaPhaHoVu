@@ -384,3 +384,16 @@ html:not([data-theme="gold"]) .p:not(.f)::before{animation-delay:.5s}
 .veil i:nth-child(even){scale:-1 1;animation-name:veil-r}
 @keyframes veil-l{0%{translate:-100% 0;opacity:0}30%,48%{translate:0 0;opacity:1}100%{translate:-105% 0;opacity:.85}}
 @keyframes veil-r{0%{translate:100% 0;opacity:0}30%,48%{translate:0 0;opacity:1}100%{translate:105% 0;opacity:.85}}
+
+/* Tìm vị trí thành viên trên cây */
+.findfab{position:fixed;z-index:19;right:14px;bottom:calc(86px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;background:var(--blue);color:#ffe7a8;border:1px solid #e8b53f;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.findfab svg{width:18px;height:18px;fill:none!important;stroke:currentColor!important;stroke-width:2}
+.findbox{position:fixed;z-index:23;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));width:min(480px,calc(100% - 20px));max-height:65vh;max-height:65dvh;display:flex;flex-direction:column;padding:10px;border-radius:20px;background:var(--card);border:1px solid #e8b53f;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.findbox .search{margin:0;flex:none}
+.findbox .search input{flex:1;min-width:0;font-size:16px}
+.findbox .list{overflow:auto;min-height:0}
+.findfab[hidden],.findbox[hidden]{display:none}
+.treebox .p.found{outline:4px solid #ffd666;outline-offset:3px;animation:found 1s ease-in-out 4}
+html[data-theme="gold"] .treebox .p.found{outline-color:#c4161c}
+@keyframes found{50%{outline-offset:10px}}
+@media (prefers-reduced-motion:reduce){.treebox .p.found{animation:none}}
