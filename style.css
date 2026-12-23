@@ -358,3 +358,16 @@ html:not([data-theme="gold"]) .p:not(.f)::before{animation-delay:.5s}
 #v-home:not([hidden]) ~ #v-tree{margin-top:-44px}
 @keyframes toast-in{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#v-home.sheet:not([hidden]){animation:none}}
+
+/* Sương khói thiên đình: 3 dải mây mù trôi chậm + hào quang vàng phía trên */
+.mist{position:relative;z-index:3;margin-left:12px;margin-right:12px;overflow:hidden;pointer-events:none;border-radius:28px}
+#v-tree[hidden] + .mist{display:none}
+.mist i{position:absolute;left:0;display:block}
+.mist .m1,.mist .m2,.mist .m3{width:200%;background:url(assets/mist-a.webp) 0 0/50% 100% repeat-x;will-change:transform}
+.mist .m1{bottom:-13%;height:42%;opacity:.68;animation:mist-drift 60s linear infinite}
+.mist .m2{bottom:0;height:36%;opacity:.3;background-image:url(assets/mist-b.webp);animation:mist-drift 95s linear infinite reverse}
+.mist .m3{top:14%;height:30%;opacity:.22;background-image:url(assets/mist-b.webp);animation:mist-drift 130s linear infinite}
+.mist .halo{top:0;width:100%;height:65%;background:radial-gradient(ellipse 55% 60% at 50% 0,rgba(255,232,150,.5),rgba(255,214,110,.16) 55%,transparent 75%);mix-blend-mode:screen;animation:halo 7s ease-in-out infinite alternate}
+@keyframes mist-drift{to{transform:translateX(-50%)}}
+@keyframes halo{from{opacity:.45}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mist i{animation:none!important}}

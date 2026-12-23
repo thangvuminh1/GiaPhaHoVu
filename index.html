@@ -7,7 +7,7 @@
 <title>VŨ TỘC GIA PHẢ KÝ</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>try{var t=localStorage.getItem('gp_theme');if(t==='gold')document.documentElement.dataset.theme='gold'}catch(e){}</script>
@@ -70,6 +70,7 @@
     <div id="nextGio"></div>
   </section>
   <div id="v-tree" class="treebox" hidden><div class="tools" id="treeTools"></div><ul class="tree" id="tree"></ul><div id="empty" hidden>Chưa có thành viên nào.</div></div>
+  <div class="mist" id="mist" aria-hidden="true"><i class="halo"></i><i class="m1"></i><i class="m2"></i><i class="m3"></i></div>
   <section id="v-people" class="sheet" hidden>
     <div class="search"><span id="sIc"></span><input id="q" type="search" placeholder="Tìm tên, không cần dấu"></div>
     <div class="list" id="plist"></div>
@@ -312,6 +313,8 @@ function queueBg() { cancelAnimationFrame(bgRaf); bgRaf = requestAnimationFrame(
 $('v-tree').addEventListener('scroll', queueBg, { passive: true });
 window.addEventListener('resize', queueBg);
 new ResizeObserver(queueBg).observe($('v-tree'));
+// Lớp sương nằm đè đúng lên khung cây nhưng không cuộn theo cây (và không lọt vào ảnh chụp)
+new ResizeObserver(() => { const h = $('v-tree').offsetHeight; Object.assign($('mist').style, { height: h + 'px', marginTop: -h + 'px' }); }).observe($('v-tree'), { box: 'border-box' });
 // Đưa khung nhìn về nơi có nhánh (gốc cây, hoặc người đang xem nhánh) để không bị thấy khoảng trống
 function centerTree(smooth, mode, scope) {   // scope: chỉ xét các thẻ trong một nhánh (li) khi mode = 'last'
   const box = $('v-tree'); if (box.hidden) return;
