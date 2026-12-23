@@ -7,7 +7,7 @@
 <title>VŨ TỘC GIA PHẢ KÝ</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=9">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>try{var t=localStorage.getItem('gp_theme');if(t==='gold')document.documentElement.dataset.theme='gold'}catch(e){}</script>
@@ -1187,7 +1187,16 @@ $('mlist').onclick = e => {
 };
 function renderAll() { relAll(); home(); renderTree(); renderPeople(); renderGio(); renderDinh(); if (view === 'map') renderMap(); if ($('side').open) panel(); }
 async function refresh() { await loadAll(); renderAll(); }
-const pickTree = e => { const c = e.target.closest('.p'); if (c) { selected = c.dataset.id; panel(); markSel(); } };
+// Hiệu ứng vén mây: đặt trong hộp thoại để mây nằm trên cùng (hộp thoại modal đè lên mọi thứ khác)
+function veil() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  $('side').querySelector('.veil')?.remove();
+  const v = document.createElement('div'); v.className = 'veil'; v.setAttribute('aria-hidden', 'true'); v.innerHTML = '<i></i><i></i><i></i><i></i>';
+  $('side').appendChild(v);
+  setTimeout(() => v.remove(), 1600);
+}
+const pickTree = e => { const c = e.target.closest('.p'); if (c) { selected = c.dataset.id; panel(); markSel(); veil(); } };
+new Image().src = 'assets/veil-cloud-a.webp';   // tải trước để lần bấm đầu đã có mây
 $('tree').addEventListener('click', pickTree);
 $('tree').addEventListener('keydown', e => { if (e.key === 'Enter') pickTree(e); });
 $('addRoot').onclick = async () => {

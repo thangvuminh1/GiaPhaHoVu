@@ -371,3 +371,16 @@ html:not([data-theme="gold"]) .p:not(.f)::before{animation-delay:.5s}
 @keyframes mist-drift{to{transform:translateX(-50%)}}
 @keyframes halo{from{opacity:.45}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.mist i{animation:none!important}}
+
+/* Vén mây: vài cụm mây lướt vào từ hai bên, che một phần rồi rẽ ra, lộ thông tin thành viên */
+.veil{position:fixed;inset:0;z-index:50;overflow:hidden;pointer-events:none}
+.veil i{position:absolute;width:min(54vw,430px);aspect-ratio:271/293;background:url(assets/veil-cloud-a.webp) left center/contain no-repeat;
+  filter:drop-shadow(0 10px 16px rgba(40,0,0,.35));animation:veil-l 1.5s cubic-bezier(.5,0,.3,1) both}
+/* so le trái/phải để khoảng giữa vẫn nhìn thấy */
+.veil i:nth-child(1){left:0;top:8%;width:min(44vw,340px)}
+.veil i:nth-child(2){right:0;top:27%}
+.veil i:nth-child(3){left:0;top:52%}
+.veil i:nth-child(4){right:0;top:69%;width:min(44vw,340px)}
+.veil i:nth-child(even){scale:-1 1;animation-name:veil-r}
+@keyframes veil-l{0%{translate:-100% 0;opacity:0}30%,48%{translate:0 0;opacity:1}100%{translate:-105% 0;opacity:.85}}
+@keyframes veil-r{0%{translate:100% 0;opacity:0}30%,48%{translate:0 0;opacity:1}100%{translate:105% 0;opacity:.85}}
