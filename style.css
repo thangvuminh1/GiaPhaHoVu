@@ -322,3 +322,14 @@ html[data-theme="gold"] .cw.nmw{min-height:0}
 html[data-theme="gold"] .tg:not(.cl){display:none}
 /* Vàng kim: bỏ đường Chi Trưởng trên cây */
 html[data-theme="gold"] .treebox .gold-thread{display:none}
+
+/* Đỏ son: nền thẻ lụa satin vàng như thỏi vàng, chữ dập chìm */
+html:not([data-theme="gold"]) .p{background-image:url(assets/frame-card-satin-l.webp)}
+html:not([data-theme="gold"]) .p:not(.f){background-image:url(assets/frame-card-satin-m.webp)}
+html:not([data-theme="gold"]) .p b,html:not([data-theme="gold"]) .p small{
+  color:#5c3300;
+  /* bóng tối phía trên + mép sáng phía dưới = chữ lõm vào mặt vàng */
+  text-shadow:0 -1px 0 rgba(70,38,0,.55),0 1px 0 rgba(255,248,200,.95)}
+html:not([data-theme="gold"]) .p b{color:#6e1a08;font-weight:700}
+html:not([data-theme="gold"]) .p small{font-weight:600}
+html:not([data-theme="gold"]) .p.dead::after{background-color:#fff0b4}
