@@ -504,6 +504,7 @@ async function shotTree() {
         st.textContent = level >= 1
           ? '*,*::before,*::after{background-image:none!important}.treebox{background-color:' + (bgOff ? '#9a0b0b' : 'transparent') + '!important}.p{background-color:var(--card)!important;border:1.5px solid var(--amber)!important;border-radius:18px!important}'
           : css0 + (bgOff ? '' : '#v-tree{background:none!important}');   // nền 2 bên sẽ được ghép sau bằng composeBg
+        st.textContent += '.p::before{display:none!important}';   // ảnh chụp không lấy vệt sáng động
         doc.head.appendChild(st);
         b.querySelector('.tools')?.remove();                           // ẩn HUD
         b.querySelectorAll('.tg').forEach(e => e.remove());            // nút +N / −

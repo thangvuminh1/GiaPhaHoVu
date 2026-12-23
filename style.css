@@ -333,3 +333,17 @@ html:not([data-theme="gold"]) .p b,html:not([data-theme="gold"]) .p small{
 html:not([data-theme="gold"]) .p b{color:#6e1a08;font-weight:700}
 html:not([data-theme="gold"]) .p small{font-weight:600}
 html:not([data-theme="gold"]) .p.dead::after{background-color:#fff0b4}
+
+/* Đỏ son: vệt sáng vàng lướt qua thẻ (nằm dưới chữ, cắt đúng theo dáng khung) */
+html:not([data-theme="gold"]) .p{isolation:isolate}
+html:not([data-theme="gold"]) .p::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  --m:url(assets/frame-card-satin-l.webp) center/100% 100% no-repeat;
+  -webkit-mask:var(--m);mask:var(--m);
+  background:linear-gradient(115deg,transparent 38%,rgba(255,226,120,.35) 45%,rgba(255,255,240,.9) 50%,rgba(255,226,120,.35) 55%,transparent 62%) no-repeat;
+  background-size:300% 100%;background-position:100% 0;
+  mix-blend-mode:screen;animation:gold-shine 4.5s ease-in-out infinite}
+html:not([data-theme="gold"]) .p:not(.f)::before{--m:url(assets/frame-card-satin-m.webp) center/100% 100% no-repeat;animation-delay:.5s}
+/* nghỉ ngoài thẻ phần lớn thời gian, rồi lướt một lượt từ trái sang phải */
+@keyframes gold-shine{0%,55%{background-position:100% 0}90%,100%{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){html:not([data-theme="gold"]) .p::before{display:none}}
