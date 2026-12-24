@@ -404,3 +404,6 @@ html[data-theme="gold"] .treebox .p.found{outline-color:#c4161c}
   border-image:url(assets/notice-scroll.webp) 279 235 236 235 fill / 47px 40px 40px / 0 round;filter:drop-shadow(0 8px 10px rgba(30,0,0,.4))}
 #v-home .amber b,#v-home .notice b{color:#a8141b}
 #v-home .amber small,#v-home .notice small{color:#7a3b22}
+#v-home .gx,#v-home .notice .nx{background:#a8141b;color:#ffe7a8;border:1px solid #e8b53f;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;line-height:1.3;opacity:1;flex:none;white-space:nowrap}
+#v-home .notice .nx{top:2px;right:2px}
+#v-home .notice b{padding-right:64px}

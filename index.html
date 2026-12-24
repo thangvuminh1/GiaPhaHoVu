@@ -190,7 +190,7 @@ function home() {
   renderNav();
   const n = gios[0] && !gioClosed.has(gios[0].m.id) ? gios[0] : null;
   $('nextGio').innerHTML = n ? `<div class="amber">${ic('cal', 30)}<div><b>Giỗ sắp tới: ${esc(n.m.full_name)}</b>
-    <small>${p2(n.g.ld)}/${p2(n.g.lm)} âm lịch · ${solarText(n.g.date)} dương lịch · ${n.g.days === 0 ? 'hôm nay' : 'còn ' + n.g.days + ' ngày'}</small></div><button type="button" class="gx" id="gioHide" aria-label="Ẩn thông báo giỗ của ${esc(n.m.full_name)}" title="Ẩn thông báo này">×</button></div>` : '';
+    <small>${p2(n.g.ld)}/${p2(n.g.lm)} âm lịch · ${solarText(n.g.date)} dương lịch · ${n.g.days === 0 ? 'hôm nay' : 'còn ' + n.g.days + ' ngày'}</small></div><button type="button" class="gx" id="gioHide" aria-label="Ẩn thông báo giỗ của ${esc(n.m.full_name)}" title="Ẩn thông báo này">Đóng</button></div>` : '';
   if ($('gioHide')) $('gioHide').onclick = () => { gioClosed.add(n.m.id); $('nextGio').innerHTML = ''; syncHome(); };   // chỉ ẩn trong lần mở này
   syncHome();
 }
@@ -1259,7 +1259,7 @@ async function loadNotices() {
     if (!e2 && count) html += `<a class="amber" href="admin.html#req" style="text-decoration:none;margin-top:0;margin-bottom:14px">${ic('people', 30)}<div><b>Có ${count} đề xuất thành viên chờ duyệt</b><small>Bấm để mở trang quản trị</small></div></a>`;
   }
   if (!error && data && data.length) {   // chưa chạy update-approval.sql thì không hiện gì, không báo lỗi
-    html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><button type="button" class="nx" data-nx="${n.id}" aria-label="Ẩn thông báo" title="Ẩn thông báo">×</button><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
+    html += `<h3 class="sec" style="margin-top:0">Thông báo</h3><div class="list">${data.slice(0, noticeLimit).map(n => `<div class="notice ${n.pinned ? 'pin' : ''}"><button type="button" class="nx" data-nx="${n.id}" aria-label="Ẩn thông báo" title="Ẩn thông báo">Đóng</button><b>${esc(n.title)}</b><small>${new Date(n.created_at).toLocaleDateString('vi-VN')}${n.pinned ? ' · Đã ghim' : ''}</small>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}</div>`).join('')}</div>`
       + (data.length > noticeLimit ? `<div class="row"><button id="noticeMore">Xem thêm (${data.length - noticeLimit})</button></div>` : '');
   }
   if (noticeExpired) html = '';   // đã quá 30 giây: không hiện lại các thông báo này
