@@ -356,6 +356,7 @@ html:not([data-theme="gold"]) .p:not(.f)::before{animation-delay:.5s}
 #v-home .amber,#v-home .notice{margin:0;box-shadow:0 10px 28px rgba(30,0,0,.45)}
 #v-home .list{margin:0;gap:10px}
 #v-home:not([hidden]) ~ #v-tree{margin-top:-44px}
+#v-home.sheet:not([hidden]){border-radius:0}   /* không bo góc khung chứa, kẻo cắt mất đầu trục cuộn thư */
 @keyframes toast-in{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#v-home.sheet:not([hidden]){animation:none}}
 
@@ -397,3 +398,9 @@ html:not([data-theme="gold"]) .p:not(.f)::before{animation-delay:.5s}
 html[data-theme="gold"] .treebox .p.found{outline-color:#c4161c}
 @keyframes found{50%{outline-offset:10px}}
 @media (prefers-reduced-motion:reduce){.treebox .p.found{animation:none}}
+
+/* Viền thông báo kiểu cuộn thư */
+#v-home .amber,#v-home .notice{border-style:solid;border-color:transparent;border-width:22px 40px 26px;padding:4px 30px 4px 8px;border-radius:0;outline:0;background:none;box-shadow:none;color:#5a1a10;
+  border-image:url(assets/notice-scroll.webp) 279 235 236 235 fill / 47px 40px 40px / 0 round;filter:drop-shadow(0 8px 10px rgba(30,0,0,.4))}
+#v-home .amber b,#v-home .notice b{color:#a8141b}
+#v-home .amber small,#v-home .notice small{color:#7a3b22}
